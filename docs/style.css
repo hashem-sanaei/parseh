@@ -1059,3 +1059,94 @@ dialog form {
     min-height: 30px;
   }
 }
+.miniStory {
+  position: relative;
+  max-width: 635px;
+  margin: auto;
+  padding: 28px 9%;
+  background: linear-gradient(90deg, transparent, #f9ede78a, transparent);
+}
+.miniBody {
+  padding-right: 20px;
+  border-right: 2px solid #ddbbb9;
+  transition: border-color 0.3s;
+}
+.reading .miniBody {
+  border-color: #8e2f55;
+}
+.miniKicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #853651;
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.miniKicker span {
+  display: grid;
+  place-items: center;
+  color: white;
+  background: #8e2f55;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 18px;
+  flex: none;
+  margin-right: -35px;
+}
+.miniStory h2 {
+  font-size: clamp(23px, 2.3vw, 33px);
+  line-height: 1.6;
+  margin: 10px 0 14px;
+  overflow-wrap: anywhere;
+}
+.miniStory .photo {
+  margin: 24px auto 18px;
+  transform: rotate(1deg);
+}
+.miniStory .photo img {
+  object-fit: contain;
+  background: #f7f1e8;
+}
+.miniStory p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: #32443e;
+  line-height: 2;
+  font-size: 17px;
+}
+.miniStory + article {
+  padding-top: 30px;
+}
+#map .nearSpot {
+  background: #80234b;
+  box-shadow:
+    0 0 0 9px #922c5933,
+    0 2px 9px #3214244f;
+}
+@media (max-width: 780px) {
+  .miniStory {
+    padding: 23px 8%;
+  }
+  .miniStory p {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .miniBody {
+    transition: none;
+  }
+}
+.readingSpot .pin b {
+  display: none;
+}
+.readingSpot .pin.active {
+  opacity: 0.65;
+}
+#map .leaflet-tooltip {
+  max-width: min(200px, 55vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

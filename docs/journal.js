@@ -321,8 +321,10 @@ function buildRoute() {
 }
 function draw(value) {
   progress = value;
+  $("#atlas").classList.toggle("readingSpot", !!activeStory);
   for (const m of spotMarkers) {
-    const near = Math.abs(m.at - value) < 0.045;
+    const near = activeStory?.spot === m.spot;
+    if (near !== m.near) m.pin.setZIndexOffset(near ? 3500 : 650);
     const el = m.pin.getElement();
     if (el) el.classList.toggle("nearSpot", near);
     if (near && !m.near) m.pin.openTooltip();
@@ -438,7 +440,8 @@ $("#minus").onclick = () => {
 };
 $("#follow").onclick = () => {
   roam(false);
-  focusStop(true);
+  if (activeStory) focusStory(activeStory);
+  else focusStop(true);
 };
 function focusStop(animate) {
   const s = stops[index],
@@ -471,7 +474,11 @@ function select(i, animate = true) {
   for (const k of new Set([old, i]))
     if (pins[k])
       pins[k].setIcon(pinIcon(k)).setZIndexOffset(k === i ? 1000 : 0);
-  if (!free && (!animate || editing || reduced.matches || !tracking))
+  if (
+    !free &&
+    !resumeTimer &&
+    (!animate || editing || reduced.matches || !tracking)
+  )
     focusStop(animate);
   $("#prev").disabled = i === 0;
   $("#next").disabled = i === stops.length - 1;
@@ -483,10 +490,125 @@ function select(i, animate = true) {
   const current = buttons[i];
   if (current) current.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
+
+let storyWindows = [],
+  activeStory = null,
+  resumeTimer = 0;
+function storyCards(s, i) {
+  if (editing || !s.spots?.length) return "";
+  return s.spots
+    .map((spot, j) => ({ spot, j, ratio: fraction(spot, i) }))
+    .sort((a, b) => a.ratio - b.ratio)
+    .map(({ spot, j, ratio }) => {
+      const photo = spot.photos[0];
+      return (
+        '<section class="miniStory" data-stop="' +
+        i +
+        '" data-spot="' +
+        j +
+        '" data-ratio="' +
+        ratio +
+        '"><div class="miniBody"><div class="miniKicker"><span>✦</span>در مسیر ' +
+        esc(s.title) +
+        "</div><h2>" +
+        esc(spot.title) +
+        "</h2>" +
+        (photo
+          ? '<button class="photo" aria-label="بزرگ‌نمایی عکس"><img src="' +
+            esc(photo) +
+            '" alt="' +
+            esc(spot.title) +
+            '"><span>' +
+            icon("expand") +
+            "</span></button>"
+          : "") +
+        (spot.notes ? "<p>" + esc(spot.notes) + "</p>" : "") +
+        "</div></section>"
+      );
+    })
+    .join("");
+}
+// Hold route progress at each projected landmark while its story is in view.
+// A short scroll gap between stories lets the map move along the intervening road.
+function measureStories() {
+  storyWindows = [];
+  if (editing) return;
+  const height = journal.clientHeight;
+  for (const el of $$(".miniStory")) {
+    const i = Number(el.dataset.stop),
+      j = Number(el.dataset.spot);
+    const top = el.offsetTop,
+      size = el.offsetHeight;
+    const prev = el.previousElementSibling;
+    const start = prev
+      ? top - Math.min(height * 0.38, prev.offsetHeight * 0.52)
+      : 0;
+    const end = top + size - Math.min(height * 0.5, size * 0.64);
+    const last = storyWindows.at(-1);
+    if (last && last.i === i && last.end > start - 14)
+      last.end = Math.max(last.start + 1, start - 14);
+    storyWindows.push({
+      el,
+      i,
+      spot: stops[i].spots[j],
+      start,
+      end,
+      value: i ? i - 1 + Number(el.dataset.ratio) : 0,
+    });
+  }
+}
+function positionInStory(y) {
+  let from = 0,
+    progressAtStart = 0;
+  for (let i = 0; i < offsets.length; i++) {
+    if (offsets[i] <= y) {
+      from = offsets[i];
+      progressAtStart = i;
+    } else break;
+  }
+  let to = offsets[progressAtStart + 1] ?? from,
+    progressAtEnd = Math.min(progressAtStart + 1, stops.length - 1);
+  for (const window of storyWindows) {
+    if (y >= window.start && y < window.end)
+      return { story: window, value: window.value };
+    if (window.end <= y && window.end > from) {
+      from = window.end;
+      progressAtStart = window.value;
+    }
+    if (window.start > y && window.start < to) {
+      to = window.start;
+      progressAtEnd = window.value;
+      break;
+    }
+  }
+  const mix =
+    to > from ? Math.max(0, Math.min(1, (y - from) / (to - from))) : 0;
+  return {
+    story: null,
+    value: progressAtStart + (progressAtEnd - progressAtStart) * mix,
+  };
+}
+function focusStory(story) {
+  tracking = false;
+  cancelAnimationFrame(frame);
+  frame = 0;
+  tip.remove();
+  clearTimeout(resumeTimer);
+  resumeTimer = 0;
+  roam(false);
+  $("#camera")
+    .getAnimations()
+    .forEach((a) => a.cancel());
+  map.stop();
+  const point = L.latLng(story.spot);
+  if (reduced.matches) map.setView(point, 17.5, { animate: false });
+  else map.flyTo(point, 17.5, { duration: 0.68 });
+}
 function measure() {
   const articles = $$("article");
   if (!articles.length) return;
   offsets = articles.map((a) => a.offsetTop);
+  measureStories();
   $("footer").style.minHeight =
     Math.max(110, journal.clientHeight - articles.at(-1).offsetHeight + 2) +
     "px";
@@ -539,21 +661,44 @@ function chase() {
 let pending = false;
 function scroll() {
   pending = false;
-  let i = 0,
-    y = journal.scrollTop;
-  while (i < offsets.length - 1 && offsets[i + 1] <= y) i++;
-  const r =
-    i === offsets.length - 1
-      ? 0
-      : Math.min(
-          1,
-          Math.max(0, (y - offsets[i]) / (offsets[i + 1] - offsets[i])),
-        );
-  draw(i + r);
+  if (!offsets.length || drawing) return;
+  const { story, value } = positionInStory(journal.scrollTop);
+  const old = activeStory;
+  activeStory = story;
+  if (old?.el !== story?.el) old?.el.classList.remove("reading");
+  draw(value);
+  if (story) {
+    if (old?.el !== story.el || free) {
+      story.el.classList.add("reading");
+      focusStory(story);
+    }
+    return;
+  }
+  const i = Math.floor(value),
+    r = value - i;
+  if (old) {
+    roam(false);
+    const leg = legs.find((l) => l.i === i + 1);
+    const destination =
+      leg && r > 0.001 && r < 0.999
+        ? leg.line.getLatLngs().at(-1)
+        : stops[Math.round(value)];
+    const zoom = stops[Math.round(value)].mode === "walk" ? 16 : 15;
+    if (reduced.matches)
+      map.stop().setView(destination, zoom, { animate: false });
+    else {
+      map.stop().flyTo(destination, zoom, { duration: 0.48 });
+      resumeTimer = setTimeout(() => {
+        resumeTimer = 0;
+        if (!activeStory && !free && !editing) scroll();
+      }, 510);
+    }
+  }
   if (
     !editing &&
     !reduced.matches &&
-    (!free || Math.abs(index - (i + r)) > 0.04)
+    !resumeTimer &&
+    (!free || Math.abs(index - value) > 0.04)
   ) {
     roam(false);
     track(i, r);
@@ -574,7 +719,7 @@ journal.onscroll = () => {
 function jump(i) {
   if (i < 0 || i >= stops.length) return;
   roam(false);
-  if (i === index) focusStop(true);
+  if (i === index && !activeStory) focusStop(true);
   journal.scrollTo({
     top: offsets[i],
     behavior: reduced.matches || Math.abs(i - index) > 1 ? "instant" : "smooth",
@@ -748,7 +893,10 @@ const observer = new IntersectionObserver(
   { root: journal, threshold: 0.15 },
 );
 const sizes = new ResizeObserver(measure);
-function render(i = index) {
+function render(i = index, initial = false) {
+  activeStory = null;
+  clearTimeout(resumeTimer);
+  resumeTimer = 0;
   tracking = false;
   tip.remove();
   observer.disconnect();
@@ -771,7 +919,7 @@ function render(i = index) {
     .join("");
   $$("#steps button").forEach((b, j) => (b.onclick = () => jump(j)));
   journal.innerHTML =
-    stops.map(card).join("") +
+    stops.map((s, k) => storyCards(s, k) + card(s, k)).join("") +
     "<footer>" +
     (editing
       ? "برای جابه‌جایی، نشان را روی نقشه بکشید. تغییرات روی همین دستگاه ذخیره می‌شوند."
@@ -779,14 +927,15 @@ function render(i = index) {
     "</footer>";
   lucide.createIcons();
   sizes.disconnect();
-  $$("article").forEach((a) => {
+  $$("article,.miniStory").forEach((a) => {
     observer.observe(a);
     sizes.observe(a);
   });
   measure();
-  journal.scrollTo({ top: offsets[i], behavior: "instant" });
+  journal.scrollTo({ top: initial ? 0 : offsets[i], behavior: "instant" });
   buildRoute();
   select(i, false);
+  if (initial && storyWindows.length) scroll();
 }
 function commit(i) {
   save();
@@ -848,6 +997,9 @@ journal.addEventListener("input", (e) => {
 journal.onclick = (e) => {
   const b = e.target.closest("button");
   if (!b) return;
+  const inline = b.closest(".miniStory");
+  if (inline)
+    return view(stops[inline.dataset.stop].spots[inline.dataset.spot], 0);
   const a = b.closest("article"),
     i = +a.dataset.i,
     j = Number(b.dataset.j || 0),
@@ -1289,7 +1441,7 @@ async function start() {
     postId = "";
   }
   key = draftKey();
-  render();
+  render(0, true);
   $("main").inert = $("header").inert = false;
   new ResizeObserver(() => {
     map.invalidateSize({ pan: true, animate: false });
@@ -1469,7 +1621,7 @@ function spotPins(spots, group, edit, i) {
         p.lng = q.lng;
         previewPath();
       });
-    else spotMarkers.push({ pin, at: i ? i - 1 + fraction(p, i) : 0 });
+    else spotMarkers.push({ pin, spot: p, near: false });
   });
 }
 function extras(s) {
@@ -1481,7 +1633,7 @@ function extras(s) {
         "هزینهٔ مسیر · " +
         money(s.cost) +
         "</div>";
-  if (s.spots?.length)
+  if (editing && s.spots?.length)
     html +=
       '<section class="along"><h3>در طول مسیر</h3>' +
       s.spots
@@ -1513,12 +1665,10 @@ function modal(title, html) {
 $("#spotClose").onclick = () => spotDialog.close();
 function showSpot(p) {
   roam(true);
-  map
-    .stop()
-    .flyTo([p.lat, p.lng], Math.max(map.getZoom(), 16), {
-      animate: !reduced.matches,
-      duration: 0.65,
-    });
+  map.stop().flyTo([p.lat, p.lng], Math.max(map.getZoom(), 16), {
+    animate: !reduced.matches,
+    duration: 0.65,
+  });
   modal(
     p.title,
     (p.photos[0]
