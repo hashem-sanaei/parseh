@@ -17,3 +17,7 @@ The Worker also serves the public GitHub docs files for mobile testing at [the a
 In the destination card choose افزودن مینی‌اسپات. Tap a location or use the crosshair and confirm the center. ذخیره در روایت adds it to the draft. For multiple edits choose ترسیم دستی and switch to مینی‌اسپات. Tap any location to attach a name, note and optional image. Drag the star to relocate it or tap to edit. هزینه is the optional amount in tomans for that leg. Use ثبت مسیر to keep changes in the draft, then انتشار to make them visible. Both fields are optional in older JSON. The spots array stores title, notes, lat, lng and photos (zero or one image). Cost is stored as a nonnegative integer in cost, or null when unspecified.
 In reader mode, landmarks are interleaved before the stop they lead to. Their scroll windows freeze progress at the closest point on the route while the map focuses on the actual landmark. The text and image appear inline. Tapping the image opens the lightbox. No additional numbered stops are created.
 
+
+## Insert a numbered stop
+
+In edit mode use the green insert button above the destination. Tap the highlighted leg or move the map and confirm the purple marker. Name the stop and optionally enter a time. For a mapped leg the app snaps to the nearest segment, keeps both halves in order, assigns landmarks by along-route distance, copies the transport mode and leaves the existing fare on the original destination. For an unmapped leg it uses the selected location directly. Publish after reviewing the draft.

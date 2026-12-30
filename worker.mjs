@@ -184,7 +184,7 @@ export default {
     if (!Object.hasOwn(types, ext)) return json({}, 404);
     const result = await fetch(
       "https://raw.githubusercontent.com/hashem-sanaei/parseh/main/docs/" +
-        file + "?release=addspot3",
+        file + "?release=split4",
       { cf: { cacheTtl: 120, cacheEverything: true } },
     );
     if (!result.ok) return json({}, result.status);

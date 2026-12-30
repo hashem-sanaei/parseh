@@ -840,6 +840,15 @@ function card(s, i) {
     '<article data-i="' +
     i +
     '">' +
+    (editing && i > 0
+      ? '<button class="insertStop" data-action="between">' +
+        icon("plus") +
+        "افزودن توقف بین " +
+        fa(i) +
+        " و " +
+        fa(i + 1) +
+        "</button>"
+      : "") +
     badge +
     (!editing && s.source === "rail"
       ? '<button class="railtrip" data-action="metro">' +
@@ -955,6 +964,7 @@ $("#hint").onclick = () => beginPath(index, "stop");
 function pickLocation(location) {
   if (!editing || !owner || spotDialog.open) return;
   const pos = location.wrap();
+  if (drawing?.mode === "between") return chooseSplit(pos);
   if (Math.abs(pos.lat) > 85) return;
   if (drawing?.mode === "spot")
     return editSpot(
@@ -992,7 +1002,7 @@ journal.addEventListener("input", (e) => {
   if (!name) return;
   const a = e.target.closest("article"),
     s = stops[a.dataset.i];
-  if (name === "mode") forget(+a.dataset.i);
+  // Changing the transport badge must not erase manually recorded geometry.
   s[name] = e.target.value;
   save();
   if (name !== "notes") {
@@ -1023,6 +1033,8 @@ journal.onclick = (e) => {
     case "metro":
       ride(s);
       return;
+    case "between":
+      return beginPath(i, "between");
     case "newSpot":
       return beginPath(i, "spot");
     case "draw":
@@ -1276,6 +1288,33 @@ const sketch = L.layerGroup().addTo(map);
 function previewPath() {
   sketch.clearLayers();
   const { i, points } = drawing;
+  if (drawing.mode === "between") {
+    $("#drawing").classList.add("stopPicker");
+    $("#drawing").classList.remove("quickPicker");
+    $("#targetName").textContent = stops[i - 1].title + " ← " + stops[i].title;
+    $("#centerAdd").hidden = false;
+    $("#centerAdd span").textContent = "ثبت توقف در محل نشان";
+    $("#drawHelp").textContent = points.length
+      ? "نقشه را جابه‌جا کن یا روی مسیر بزن. نشان روی مسیر می‌ماند."
+      : "برای این بخش مسیری ثبت نشده. محل توقف را روی نقشه انتخاب کن.";
+    $("#aim").hidden = false;
+    if (points.length)
+      L.polyline([L.latLng(stops[i - 1]), ...points, L.latLng(stops[i])], {
+        color: "#b43922",
+        weight: 6,
+        interactive: false,
+      }).addTo(sketch);
+    drawing.marker = L.circleMarker(map.getCenter(), {
+      radius: 9,
+      weight: 4,
+      color: "white",
+      fillColor: "#82365c",
+      fillOpacity: 1,
+      interactive: false,
+    }).addTo(sketch);
+    updateSplit();
+    return;
+  }
   const addingStop = drawing.mode === "stop",
     addingSpot = drawing.mode === "spot";
   const placing = addingStop || addingSpot;
@@ -1621,12 +1660,17 @@ function money(n) {
 }
 // Project onto each edge to find a landmark's position along the walk, retaining its actual map coordinates.
 function fraction(p, i) {
+  return projectOnLeg(p, i).fraction;
+}
+function projectOnLeg(p, i) {
   const line = [
     ...(i ? [stops[i - 1]] : []),
     ...(stops[i].path || []),
     stops[i],
   ].map((v) => map.project(L.latLng(v), 18));
   const point = map.project(p, 18);
+  let edge = 0,
+    pointOnLine = point;
   let best = Infinity,
     total = 0,
     at = 0;
@@ -1637,11 +1681,89 @@ function fraction(p, i) {
     const d = q.distanceTo(point);
     if (d < best) {
       best = d;
+      edge = n - 1;
+      pointOnLine = q;
       at = total + a.distanceTo(q);
     }
     total += a.distanceTo(b);
   }
-  return total ? at / total : 1;
+  return {
+    fraction: total ? at / total : 1,
+    edge,
+    point: map.unproject(pointOnLine, 18),
+  };
+}
+function locateSplit(pos, i) {
+  const cut = projectOnLeg(pos, i);
+  if (!stops[i].path?.length) cut.point = pos;
+  return cut;
+}
+function updateSplit() {
+  if (drawing?.mode !== "between" || !drawing.marker || spotDialog.open) return;
+  const cut = locateSplit(map.getCenter().wrap(), drawing.i);
+  drawing.marker.setLatLng(cut.point);
+}
+map.on("move", updateSplit);
+function chooseSplit(pos) {
+  const i = drawing.i,
+    dest = stops[i];
+  if (stops.length >= 500) return notify("حداکثر ۵۰۰ توقف");
+  const cut = locateSplit(pos, i);
+  if (
+    Math.abs(cut.point.lat) > 85 ||
+    cut.point.distanceTo(stops[i - 1]) < 1 ||
+    cut.point.distanceTo(dest) < 1
+  )
+    return notify("نقطه‌ای بین دو توقف انتخاب کن.");
+  drawing.marker.setLatLng(cut.point);
+  map.panTo(cut.point, { animate: false });
+  modal(
+    "توقف جدید",
+    '<p id="betweenLabel"></p><label>نام توقف<input id="insertTitle" maxlength="120" placeholder="مثلاً کافه"></label><label>ساعت (اختیاری)<input id="insertTime" placeholder="مثلاً ۱۳:۳۰"></label><div class="row"><button class="solid" id="confirmInsert">افزودن توقف</button><button id="changeLocation">تغییر مکان</button></div>',
+  );
+  $("#betweenLabel").textContent =
+    stops[i - 1].title + " ← توقف جدید ← " + dest.title;
+  $("#changeLocation").onclick = () => spotDialog.close();
+  $("#insertTitle").focus();
+  $("#confirmInsert").onclick = () => {
+    const name = $("#insertTitle").value.trim();
+    if (!name) {
+      $("#insertTitle").focus();
+      return;
+    }
+    const added = {
+      title: name,
+      time: $("#insertTime").value.trim(),
+      lat: cut.point.lat,
+      lng: cut.point.lng,
+      mode: dest.mode,
+      notes: "",
+      photos: [],
+      spots: [],
+      cost: null,
+    };
+    const after = [];
+    for (const spot of dest.spots || []) {
+      if (fraction(spot, i) <= cut.fraction) added.spots.push(spot);
+      else after.push(spot);
+    }
+    dest.spots = after;
+    // Edge k falls between original vertices k and k+1, counting the previous stop as vertex zero.
+    if (dest.path?.length) {
+      const split = [added.lat, added.lng];
+      added.path = dest.path.slice(0, cut.edge);
+      dest.path = dest.path.slice(cut.edge);
+      if (!added.path.length) added.path = [split];
+      if (!dest.path.length) dest.path = [split];
+      added.source = dest.source;
+    }
+    stops.splice(i, 0, added);
+    spotDialog.close();
+    save();
+    endPath(false);
+    if (!failed)
+      notify("توقف بین دو مقصد ذخیره شد. برای نمایش عمومی، انتشار را بزن.");
+  };
 }
 function spotPins(spots, group, edit, i) {
   spots.forEach((p, j) => {

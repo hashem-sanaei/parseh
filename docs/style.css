@@ -1232,3 +1232,18 @@ dialog form {
 .sketching #camera {
   inset: 0;
 }
+.insertStop {
+  width: 100%;
+  margin: 0 0 20px;
+  min-height: 44px;
+  border: 1px dashed #478378;
+  color: #154d44;
+  background: #eff7f1;
+}
+.insertStop:hover {
+  background: #dcefe8;
+}
+#betweenLabel {
+  color: #58665f;
+  font-size: 14px;
+}
