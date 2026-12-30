@@ -859,3 +859,203 @@ dialog form {
     display: none;
   }
 }
+#drawing {
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--paper);
+  width: min(410px, 96%);
+  border-radius: 18px;
+  box-shadow: 0 4px 28px #142d2940;
+}
+.draw-tabs,
+.draw-bottom,
+#spotList {
+  display: flex;
+  gap: 5px;
+}
+#drawing button {
+  flex: 1;
+  min-width: 0;
+  box-shadow: none;
+  padding: 5px;
+  gap: 5px;
+  min-height: 40px;
+}
+#drawing .draw-tabs button:nth-child(2) {
+  flex: 1.55;
+}
+#drawing .draw-tabs button[aria-pressed="true"] {
+  color: white;
+  background: #853651;
+}
+#expense.hasCost:after {
+  content: "✓";
+  color: #166b50;
+}
+#drawHelp {
+  font-size: 12px;
+  white-space: normal;
+  text-align: center;
+}
+#spotList {
+  overflow: auto;
+}
+#spotList button {
+  flex: none;
+  min-width: max-content;
+  background: #f8e5e9;
+  color: #723049;
+}
+#drawing #spotList button {
+  flex: none;
+  min-width: max-content;
+}
+#map .landmark {
+  display: grid;
+  place-items: center;
+  background: #8e2f55;
+  border: 2px solid white;
+  box-shadow: 0 2px 5px #182b294d;
+  border-radius: 50%;
+  color: white;
+  font-size: 20px;
+  line-height: 1;
+}
+#map .nearSpot {
+  box-shadow: 0 0 0 8px #922c5945;
+}
+#spotDialog {
+  max-height: 85dvh;
+  max-width: 420px;
+}
+#spotHeading {
+  font-size: 21px;
+  margin: 0;
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+#spotClose {
+  padding: 4px;
+}
+#spotContent label {
+  display: grid;
+  gap: 3px;
+  font-size: 14px;
+  margin-top: 9px;
+}
+#spotContent :is(input, textarea) {
+  font-size: 16px;
+  min-width: 0;
+  width: 100%;
+}
+#spotContent p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 2;
+}
+#spotContent img {
+  display: block;
+  width: 100%;
+  max-height: 32vh;
+  object-fit: contain;
+  border-radius: 10px;
+}
+.spotPhoto {
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 0;
+}
+#placeError {
+  color: var(--rust);
+}
+.fare {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  margin: 10px 0;
+}
+.along {
+  border-right: 2px solid #d9b3b8;
+  padding-right: 12px;
+  margin-top: 18px;
+}
+.along h3 {
+  font-size: 15px;
+  color: #853651;
+  margin: 0 0 8px;
+}
+.along button {
+  display: flex;
+  width: 100%;
+  text-align: right;
+  background: #fbf1eb;
+  border: none;
+  margin-bottom: 6px;
+  gap: 12px;
+  padding: 12px;
+}
+.along img,
+.along span {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 9px;
+  object-fit: cover;
+}
+.along span {
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  color: #853651;
+  background: #f1dce2;
+}
+.along div {
+  flex: 1;
+  min-width: 0;
+}
+.along b,
+.along small {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  display: block;
+}
+.along small {
+  font-size: 13px;
+  font-weight: 400;
+}
+.sketching #atlas {
+  min-height: 0;
+}
+@media (max-width: 780px) {
+  .sketching #journal {
+    display: none;
+  }
+  .sketching #atlas {
+    flex: 1;
+  }
+  .sketching #drawing {
+    bottom: 23px;
+  }
+  .sketching #drawing button {
+    font-size: 12px;
+  }
+  .sketching .pin b {
+    display: none;
+  }
+}
+@media (max-height: 510px) {
+  #drawHelp {
+    display: none;
+  }
+  #drawing {
+    gap: 3px;
+    padding: 5px;
+  }
+  #drawing button {
+    min-height: 30px;
+  }
+}

@@ -85,3 +85,26 @@ test("verified owner publishes and anonymous viewers can read all six legs", asy
   assert.equal(data.length, 6);
   assert.ok(data.every((s) => s.path.length > 10));
 });
+test("landmarks and fares survive publishing and malformed values fail", async () => {
+  const s = post.stops[1];
+  s.cost = 45000;
+  s.spots = [
+    {
+      title: "Bookstore",
+      lat: 35.72,
+      lng: 51.42,
+      notes: "Small shop",
+      photos: [],
+    },
+  ];
+  const auth = await launch(123);
+  assert.equal((await send(auth)).status, 200);
+  const data = JSON.parse(db.get("posts/tehran"));
+  assert.equal(data[1].cost, 45000);
+  assert.deepEqual(data[1].spots, s.spots);
+  s.cost = -1;
+  assert.equal((await send(auth)).status, 400);
+  s.cost = null;
+  s.spots[0].photos = ["javascript:void(0)"];
+  assert.equal((await send(auth)).status, 400);
+});

@@ -69,8 +69,11 @@ function parse(text) {
       path,
       source,
       transfer,
+      spots = [],
+      cost = null,
     }) => {
       if (
+        !validExtras({ spots, cost }) ||
         ![title, time, notes, mode].every((v) => typeof v === "string") ||
         !Object.hasOwn(modes, mode) ||
         !Number.isFinite(lat) ||
@@ -104,6 +107,8 @@ function parse(text) {
         photos,
         path,
         source: ["osrm", "rail"].includes(source) ? source : "manual",
+        spots,
+        cost,
         transfer: Number.isInteger(transfer) ? transfer : undefined,
       };
     },
@@ -225,6 +230,7 @@ function pinIcon(i) {
 }
 function buildRoute() {
   route.clearLayers();
+  spotMarkers.length = 0;
   pins = [];
   legs = [];
   stops.forEach((s, i) => {
@@ -248,6 +254,7 @@ function buildRoute() {
       commit(i);
     });
     pins.push(marker);
+    if (!drawing) spotPins(s.spots || [], route, false, i);
     const pts = s.path || [];
     if (!pts.length || drawing?.i === i) return;
     const coords = [
@@ -314,6 +321,14 @@ function buildRoute() {
 }
 function draw(value) {
   progress = value;
+  for (const m of spotMarkers) {
+    const near = Math.abs(m.at - value) < 0.045;
+    const el = m.pin.getElement();
+    if (el) el.classList.toggle("nearSpot", near);
+    if (near && !m.near) m.pin.openTooltip();
+    if (!near && m.near) m.pin.closeTooltip();
+    m.near = near;
+  }
   legs.forEach(({ coords, widths, length, line, i }) => {
     const j = i - 1;
     const ratio = Math.min(1, Math.max(0, value - j));
@@ -376,13 +391,11 @@ function ride(s) {
       .bindTooltip(title, { permanent: true, direction: side })
       .addTo(trainView);
   }
-  map
-    .stop()
-    .fitBounds(L.latLngBounds(pts), {
-      paddingTopLeft: [108, 48],
-      paddingBottomRight: [108, 74],
-      animate: false,
-    });
+  map.stop().fitBounds(L.latLngBounds(pts), {
+    paddingTopLeft: [108, 48],
+    paddingBottomRight: [108, 74],
+    animate: false,
+  });
 }
 function roam(v) {
   if (!v) closeTrain();
@@ -711,6 +724,7 @@ function card(s, i) {
       : i
         ? "<small>مسیر ثبت نشده</small>"
         : "") +
+    extras(s, i) +
     "</article>"
   );
 }
@@ -786,7 +800,14 @@ $("#edit").onclick = () => {
 map.on("click", (e) => {
   if (!editing || !owner) return;
   if (drawing) {
-    drawing.points.push([e.latlng.lat, e.latlng.lng]);
+    const pos = e.latlng.wrap();
+    if (Math.abs(pos.lat) > 85) return;
+    if (drawing.mode === "spot")
+      return editSpot(
+        { lat: pos.lat, lng: pos.lng, title: "", notes: "", photos: [] },
+        -1,
+      );
+    drawing.points.push([pos.lat, pos.lng]);
     return previewPath();
   }
   if (stops.length >= 500) return notify("حداکثر ۵۰۰ توقف");
@@ -832,6 +853,8 @@ journal.onclick = (e) => {
     j = Number(b.dataset.j || 0),
     s = stops[i];
   switch (b.dataset.action) {
+    case "spot":
+      return showSpot(s.spots[j]);
     case "show":
       return view(s, j);
     case "metro":
@@ -868,19 +891,22 @@ journal.onclick = (e) => {
   }
   commit(i);
 };
+async function compressImage(file) {
+  const img = await createImageBitmap(file),
+    scale = Math.min(1, 1400 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = img.width * scale;
+  c.height = img.height * scale;
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  img.close();
+  return c.toDataURL("image/jpeg", 0.81);
+}
 journal.onchange = async (e) => {
   if (!e.target.files) return;
   const s = stops[e.target.closest("article").dataset.i];
   for (const file of e.target.files) {
     try {
-      const img = await createImageBitmap(file),
-        scale = Math.min(1, 1400 / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = img.width * scale;
-      c.height = img.height * scale;
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      img.close();
-      s.photos.push(c.toDataURL("image/jpeg", 0.81));
+      s.photos.push(await compressImage(file));
       save();
     } catch {
       notify("خواندن عکس ممکن نشد.");
@@ -992,14 +1018,15 @@ function telegram() {
   if (tg.isVersionAtLeast("7.7")) tg.disableVerticalSwipes();
   if (tg.isVersionAtLeast("6.1")) {
     const sync = () => {
-      if (light.open || exchange.open) tg.BackButton.show();
+      if (light.open || exchange.open || spotDialog.open) tg.BackButton.show();
       else tg.BackButton.hide();
     };
     tg.BackButton.onClick(() => {
       if (light.open) light.close();
+      else if (spotDialog.open) spotDialog.close();
       else exchange.close();
     });
-    for (const d of [light, exchange])
+    for (const d of [light, exchange, spotDialog])
       new MutationObserver(sync).observe(d, {
         attributes: true,
         attributeFilter: ["open"],
@@ -1092,26 +1119,51 @@ function previewPath() {
   L.polyline(path, { weight: 6, color: "#bd3b25", interactive: false }).addTo(
     sketch,
   );
-  points.forEach((p, n) => {
-    const m = L.marker(p, {
-      draggable: true,
-      icon: L.divIcon({ className: "vertex", iconSize: [14, 14] }),
-    }).addTo(sketch);
-    m.on("dragend", () => {
-      const pos = m.getLatLng();
-      points[n] = [pos.lat, pos.lng];
-      previewPath();
+  spotPins(drawing.spots, sketch, true, i);
+  if (drawing.mode === "path")
+    points.forEach((p, n) => {
+      const m = L.marker(p, {
+        draggable: true,
+        icon: L.divIcon({ className: "vertex", iconSize: [14, 14] }),
+      }).addTo(sketch);
+      m.on("dragend", () => {
+        const pos = m.getLatLng();
+        points[n] = [pos.lat, pos.lng];
+        previewPath();
+      });
+      m.on("click", () => {
+        points.splice(n, 1);
+        previewPath();
+      });
     });
-    m.on("click", () => {
-      points.splice(n, 1);
-      previewPath();
-    });
-  });
-  $("#finish").disabled = !points.length;
+  $("#finish").disabled = false;
+  const adding = drawing.mode === "spot";
+  $("#pathTab").setAttribute("aria-pressed", String(!adding));
+  $("#spotTab").setAttribute("aria-pressed", String(adding));
+  $("#drawHelp").textContent = adding
+    ? "روی جای دیدنی بزن. برای جابه‌جایی، نشان را بکش."
+    : "روی نقشه نقطه بگذار. برای حذف نقطه روی آن بزن.";
+  $("#spotList").hidden = !adding || !drawing.spots.length;
+  $("#spotList").replaceChildren(
+    ...drawing.spots.map((spot, j) => {
+      const b = document.createElement("button");
+      b.textContent = spot.title;
+      b.onclick = () => editSpot(spot, j);
+      return b;
+    }),
+  );
+  for (const id of ["#undo", "#clear"]) $(id).hidden = adding;
+  $("#expense").classList.toggle("hasCost", drawing.cost !== null);
 }
 function beginPath(i) {
   if (!owner || drawing) return;
-  drawing = { i, points: structuredClone(stops[i].path || []) };
+  drawing = {
+    i,
+    mode: "path",
+    spots: structuredClone(stops[i].spots || []),
+    cost: stops[i].cost ?? null,
+    points: structuredClone(stops[i].path || []),
+  };
   journal.inert = true;
   $("header").inert = true;
   $("#drawing").hidden = false;
@@ -1132,14 +1184,19 @@ function beginPath(i) {
     );
     previewPath();
   });
-  notify("برای افزودن نقطه روی نقشه بزن. نقطه را بکش یا برای حذف لمس کن.");
 }
 function endPath(keep) {
   const { i, points } = drawing;
   if (keep) {
-    forget(i);
-    stops[i].path = points;
-    stops[i].source = "manual";
+    if (JSON.stringify(stops[i].path || []) !== JSON.stringify(points)) {
+      forget(i);
+      stops[i].path = points;
+      stops[i].source = "manual";
+    }
+    stops[i].spots = drawing.spots.sort(
+      (a, b) => fraction(a, i) - fraction(b, i),
+    );
+    stops[i].cost = drawing.cost;
     save();
   }
   drawing = null;
@@ -1336,5 +1393,249 @@ $("#publish").onclick = async () => {
   } finally {
     $("main").inert = $("header").inert = false;
   }
+};
+const spotDialog = $("#spotDialog"),
+  spotContent = $("#spotContent"),
+  spotMarkers = [];
+function validExtras({ cost, spots }) {
+  return (
+    (cost === null ||
+      (Number.isSafeInteger(cost) && cost >= 0 && cost <= 999999999999)) &&
+    Array.isArray(spots) &&
+    spots.length <= 100 &&
+    spots.every(
+      (p) =>
+        p &&
+        Number.isFinite(p.lat) &&
+        Math.abs(p.lat) <= 85 &&
+        Number.isFinite(p.lng) &&
+        Math.abs(p.lng) <= 180 &&
+        typeof p.title === "string" &&
+        p.title.trim() &&
+        p.title.length <= 100 &&
+        typeof p.notes === "string" &&
+        Array.isArray(p.photos) &&
+        p.photos.length <= 1 &&
+        p.photos.every(validPhoto),
+    )
+  );
+}
+function money(n) {
+  return n === 0 ? "رایگان" : n.toLocaleString("fa-IR") + " تومان";
+}
+// Project onto each edge to find a landmark's position along the walk, retaining its actual map coordinates.
+function fraction(p, i) {
+  const line = [
+    ...(i ? [stops[i - 1]] : []),
+    ...(stops[i].path || []),
+    stops[i],
+  ].map((v) => map.project(L.latLng(v), 18));
+  const point = map.project(p, 18);
+  let best = Infinity,
+    total = 0,
+    at = 0;
+  for (let n = 1; n < line.length; n++) {
+    const a = line[n - 1],
+      b = line[n],
+      q = L.LineUtil.closestPointOnSegment(point, a, b);
+    const d = q.distanceTo(point);
+    if (d < best) {
+      best = d;
+      at = total + a.distanceTo(q);
+    }
+    total += a.distanceTo(b);
+  }
+  return total ? at / total : 1;
+}
+function spotPins(spots, group, edit, i) {
+  spots.forEach((p, j) => {
+    const pin = L.marker([p.lat, p.lng], {
+      draggable: edit,
+      zIndexOffset: edit ? 2500 : 650,
+      alt: p.title,
+      icon: L.divIcon({
+        className: "landmark",
+        iconSize: [31, 31],
+        html: "<span>✦</span>",
+      }),
+    })
+      .addTo(group)
+      .bindTooltip(esc(p.title), { direction: "top", offset: [0, -15] });
+    pin.on("click", () => (edit ? editSpot(p, j) : showSpot(p)));
+    if (edit)
+      pin.on("dragend", () => {
+        const q = pin.getLatLng().wrap();
+        p.lat = q.lat;
+        p.lng = q.lng;
+        previewPath();
+      });
+    else spotMarkers.push({ pin, at: i ? i - 1 + fraction(p, i) : 0 });
+  });
+}
+function extras(s) {
+  let html =
+    s.cost == null
+      ? ""
+      : '<div class="fare">' +
+        icon("wallet") +
+        "هزینهٔ مسیر · " +
+        money(s.cost) +
+        "</div>";
+  if (s.spots?.length)
+    html +=
+      '<section class="along"><h3>در طول مسیر</h3>' +
+      s.spots
+        .map(
+          (p, j) =>
+            '<button data-action="spot" data-j="' +
+            j +
+            '">' +
+            (p.photos[0]
+              ? '<img alt="" src="' + esc(p.photos[0]) + '">'
+              : "<span>✦</span>") +
+            "<div><b>" +
+            esc(p.title) +
+            "</b><small>" +
+            esc(p.notes) +
+            "</small></div>" +
+            icon("chevron-left") +
+            "</button>",
+        )
+        .join("") +
+      "</section>";
+  return html;
+}
+function modal(title, html) {
+  $("#spotHeading").textContent = title;
+  spotContent.innerHTML = html;
+  spotDialog.showModal();
+}
+$("#spotClose").onclick = () => spotDialog.close();
+function showSpot(p) {
+  roam(true);
+  map
+    .stop()
+    .flyTo([p.lat, p.lng], Math.max(map.getZoom(), 16), {
+      animate: !reduced.matches,
+      duration: 0.65,
+    });
+  modal(
+    p.title,
+    (p.photos[0]
+      ? '<button class="spotPhoto"><img alt="' +
+        esc(p.title) +
+        '" src="' +
+        esc(p.photos[0]) +
+        '"></button>'
+      : "") +
+      "<p>" +
+      esc(p.notes) +
+      "</p>",
+  );
+  if (p.photos[0]) $(".spotPhoto").onclick = () => view(p, 0);
+}
+function editSpot(p, j) {
+  if (!owner || !drawing) return;
+  if (j < 0 && drawing.spots.length >= 100)
+    return notify("حداکثر ۱۰۰ نقطه در هر مسیر");
+  modal(
+    j < 0 ? "نقطهٔ دیدنی تازه" : "ویرایش نقطهٔ دیدنی",
+    '<label>نام مکان<input id="placeName" maxlength="100" placeholder="مثلاً کتاب‌فروشی سر کوچه"></label><label>یادداشت<textarea rows="4" id="placeNotes" placeholder="اینجا چی توجهت رو جلب کرد؟"></textarea></label><img id="placePic" hidden alt="پیش‌نمایش"><label>نشانی عکس<input id="placeUrl" dir="ltr" type="url" placeholder="https://…"></label><input id="placeFile" type="file" accept="image/*" hidden><div class="row"><button id="choosePic">انتخاب عکس</button><button id="removePic">حذف عکس</button></div><small role="alert" id="placeError"></small><div class="row"><button id="placeSave" class="solid">ذخیرهٔ نقطه</button><button class="delete" id="removePlace">حذف نقطه</button></div>',
+  );
+  const name = $("#placeName"),
+    notes = $("#placeNotes"),
+    pic = $("#placePic"),
+    url = $("#placeUrl"),
+    file = $("#placeFile"),
+    savePlace = $("#placeSave"),
+    err = $("#placeError");
+  name.value = p.title;
+  notes.value = p.notes;
+  let photo = p.photos[0] || "";
+  function preview(v) {
+    photo = v;
+    pic.hidden = !photo;
+    $("#removePic").hidden = !photo;
+    if (photo) pic.src = photo;
+    else pic.removeAttribute("src");
+  }
+  preview(photo);
+  if (webImage(photo)) url.value = photo;
+  url.oninput = () =>
+    preview(validPhoto(url.value.trim()) ? url.value.trim() : "");
+  $("#choosePic").onclick = () => file.click();
+  $("#removePic").onclick = () => {
+    url.value = "";
+    file.value = "";
+    preview("");
+  };
+  file.onchange = async () => {
+    if (!file.files.length) return;
+    savePlace.disabled = true;
+    try {
+      const value = await compressImage(file.files[0]);
+      if (file.isConnected) {
+        url.value = "";
+        preview(value);
+      }
+    } catch {
+      err.textContent = "عکس خوانده نشد.";
+    } finally {
+      savePlace.disabled = false;
+    }
+  };
+  $("#removePlace").hidden = j < 0;
+  $("#removePlace").onclick = () => {
+    if (confirm("این نقطه حذف شود؟")) {
+      drawing.spots.splice(j, 1);
+      spotDialog.close();
+      previewPath();
+    }
+  };
+  savePlace.onclick = () => {
+    if (!name.value.trim()) return (err.textContent = "نام مکان را بنویس.");
+    if (url.value.trim() && !validPhoto(url.value.trim()))
+      return (err.textContent = "نشانی عکس معتبر نیست.");
+    const spot = {
+      lat: p.lat,
+      lng: p.lng,
+      title: name.value.trim(),
+      notes: notes.value.trim(),
+      photos: photo ? [photo] : [],
+    };
+    drawing.spots[j < 0 ? drawing.spots.length : j] = spot;
+    spotDialog.close();
+    previewPath();
+  };
+  name.focus();
+}
+$("#expense").onclick = () => {
+  modal(
+    "هزینهٔ مسیر",
+    '<label>مبلغ به تومان<input id="amount" inputmode="numeric" placeholder="مثلاً ۴۵٬۰۰۰"></label><small id="costHelp">برای حذف هزینه، مبلغ را خالی بگذار. صفر یعنی رایگان.</small><div class="row"><button class="solid" id="costSave">ثبت هزینه</button></div>',
+  );
+  const input = $("#amount");
+  input.value =
+    drawing.cost == null ? "" : drawing.cost.toLocaleString("fa-IR");
+  input.focus();
+  $("#costSave").onclick = () => {
+    const raw = input.value
+      .replace(/[٬,\s]/g, "")
+      .replace(/[۰-۹٠-٩]/g, (c) => String(c.charCodeAt(0) & 15));
+    if (!/^[0-9]{0,12}$/.test(raw))
+      return ($("#costHelp").textContent =
+        "مبلغ را به عدد صحیح و حداکثر ۱۲ رقم وارد کن.");
+    drawing.cost = raw === "" ? null : Number(raw);
+    spotDialog.close();
+    previewPath();
+  };
+};
+$("#spotTab").onclick = () => {
+  drawing.mode = "spot";
+  previewPath();
+};
+$("#pathTab").onclick = () => {
+  drawing.mode = "path";
+  previewPath();
 };
 start();

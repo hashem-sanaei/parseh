@@ -46,6 +46,15 @@ const headers = {
 };
 const json = (value, status = 200) => Response.json(value, { status, headers });
 const valid = (id) => id === "tehran" || /^[a-f0-9-]{36}$/.test(id);
+function photosOK(photos) {
+  return photos.every(
+    (u) =>
+      typeof u === "string" &&
+      /^(https?:\/\/[^\s]+|art\/[1-6]\.svg|data:image\/(jpeg|webp|png);base64,[a-zA-Z0-9+/=]+)$/.test(
+        u,
+      ),
+  );
+}
 function okay(s) {
   return (
     s &&
@@ -69,13 +78,29 @@ function okay(s) {
     Number.isFinite(s.lng) &&
     Math.abs(s.lng) <= 180 &&
     Array.isArray(s.photos) &&
-    s.photos.every(
-      (u) =>
-        typeof u === "string" &&
-        /^(https?:\/\/[^\s]+|art\/[1-6]\.svg|data:image\/(jpeg|webp|png);base64,[a-zA-Z0-9+/=]+)$/.test(
-          u,
-        ),
-    )
+    photosOK(s.photos) &&
+    (s.cost == null ||
+      (Number.isSafeInteger(s.cost) &&
+        s.cost >= 0 &&
+        s.cost <= 999999999999)) &&
+    (s.spots === undefined ||
+      (Array.isArray(s.spots) &&
+        s.spots.length <= 100 &&
+        s.spots.every(
+          (p) =>
+            p &&
+            Number.isFinite(p.lat) &&
+            Math.abs(p.lat) <= 85 &&
+            Number.isFinite(p.lng) &&
+            Math.abs(p.lng) <= 180 &&
+            typeof p.title === "string" &&
+            p.title.trim() &&
+            p.title.length <= 100 &&
+            typeof p.notes === "string" &&
+            Array.isArray(p.photos) &&
+            p.photos.length <= 1 &&
+            photosOK(p.photos),
+        )))
   );
 }
 export default {
@@ -159,7 +184,7 @@ export default {
     if (!Object.hasOwn(types, ext)) return json({}, 404);
     const result = await fetch(
       "https://raw.githubusercontent.com/hashem-sanaei/parseh/main/docs/" +
-        file,
+        file + "?release=spots1",
       { cf: { cacheTtl: 120, cacheEverything: true } },
     );
     if (!result.ok) return json({}, result.status);
@@ -173,3 +198,4 @@ export default {
     });
   },
 };
+

@@ -7,7 +7,7 @@
   <title>یک روز در تهران | پرسه</title>
   <link rel="stylesheet" href="vendor/leaflet.css" /><link
     rel="stylesheet"
-    href="style.css"
+    href="style.css?v=spots1"
   />
   <script async src="https://telegram.org/js/telegram-web-app.js"></script>
   <header>
@@ -41,9 +41,24 @@
         ><button id="bus" aria-pressed="false">۳۰۵</button>
       </div>
       <div id="drawing" hidden>
-        <button id="undo">واگرد</button><button id="clear">از نو</button
-        ><button id="finish" class="solid">ثبت مسیر</button
-        ><button id="cancel">لغو</button>
+        <div class="draw-tabs">
+          <button id="pathTab" aria-pressed="true">
+            <i data-lucide="route"></i>مسیر
+          </button>
+          <button id="spotTab" aria-pressed="false">
+            <i data-lucide="map-pin-plus"></i>نقطهٔ دیدنی
+          </button>
+          <button id="expense" aria-label="هزینهٔ مسیر">
+            <i data-lucide="wallet"></i>هزینه
+          </button>
+        </div>
+        <div id="drawHelp" role="status"></div>
+        <div id="spotList"></div>
+        <div class="draw-bottom">
+          <button id="undo">واگرد</button><button id="clear">از نو</button
+          ><button id="finish" class="solid">ثبت مسیر</button
+          ><button id="cancel">لغو</button>
+        </div>
       </div>
       <div id="tools">
         <button id="overview" title="نمای کل مسیر" aria-label="نمای کل مسیر">
@@ -72,6 +87,13 @@
     <button id="grip" aria-label="تغییر اندازه یا جمع کردن نقشه"></button>
     <section id="journal" tabindex="0" aria-label="روایت سفر"></section>
   </main>
+  <dialog id="spotDialog" aria-labelledby="spotHeading">
+    <div class="row">
+      <h2 id="spotHeading">نقطهٔ دیدنی</h2>
+      <button id="spotClose" aria-label="بستن"><i data-lucide="x"></i></button>
+    </div>
+    <div id="spotContent"></div>
+  </dialog>
   <dialog id="exchange">
     <form method="dialog">
       <button aria-label="بستن"><i data-lucide="x"></i></button>
@@ -113,5 +135,6 @@
   <script src="streets.js"></script>
   <script src="trip.js"></script>
   <script src="transit.js"></script>
-  <script src="journal.js"></script>
+  <script src="journal.js?v=spots1"></script>
 </html>
+
