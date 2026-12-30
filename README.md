@@ -10,3 +10,4 @@ The sample uses illustrative times and an approximate home point. Lines 7 and 6 
 
 Map extracts, transit routes and stations are derived from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), via Overpass and [OpenFreeMap](https://openfreemap.org/) / [OpenMapTiles](https://openmaptiles.org/), under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). Routing uses [OSRM](https://routing.openstreetmap.de/). Transit is a snapshot, not a timetable. See docs/vendor for library licenses.
 
+The Worker also serves the public GitHub docs files for mobile testing at [the alternate address](https://parseh-journal.fireball-postbot.workers.dev/). Both origins share published posts. Drafts stay specific to the origin and device. Run the local verification tests with Node 22 and the command `node --test worker.test.mjs`.

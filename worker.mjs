@@ -113,32 +113,21 @@ export default {
       const content = JSON.stringify(body.stops);
       if (new TextEncoder().encode(content).length > 12000000)
         return json({}, 413);
-      await env.POSTS.put("posts/" + body.id, content, {
-        metadata: { title: body.name.trim(), date: Date.now() },
-      });
+      const posts = (await env.POSTS.get("index", "json")) || [];
+      const entry = { id: body.id, name: body.name.trim(), date: Date.now() };
+      await env.POSTS.put("posts/" + body.id, content);
+      await env.POSTS.put(
+        "index",
+        JSON.stringify([entry, ...posts.filter((p) => p.id !== body.id)]),
+      );
       return json({ ok: true });
     }
     if (!["GET", "HEAD"].includes(req.method)) return json({}, 405);
     if (path === "/api/posts") {
-      let cursor,
-        posts = [];
-      do {
-        const page = await env.POSTS.list({
-          prefix: "posts/",
-
-          cursor,
-        });
-        for (const o of page.keys)
-          posts.push({
-            id: o.name.slice(6),
-            name: o.metadata.title,
-            date: o.metadata.date,
-          });
-        cursor = page.list_complete ? null : page.cursor;
-      } while (cursor);
+      const posts = (await env.POSTS.get("index", "json")) || [];
       if (!posts.some((p) => p.id === "tehran"))
         posts.push({ id: "tehran", name: "یک روز در تهران", date: 0 });
-      return json(posts.sort((a, b) => b.date - a.date));
+      return json(posts);
     }
     if (path === "/api/post") {
       const id = url.searchParams.get("id") || "tehran";
@@ -153,6 +142,34 @@ export default {
         });
       if (id !== "tehran") return json({}, 404);
     }
-    return json({}, 404);
+    // Serve the same public GitHub folder if Pages is still building.
+    const file = path === "/" ? "index.html" : path.slice(1);
+    if (!/^(?:vendor\/|art\/)?[a-zA-Z0-9_.-]+$/.test(file))
+      return json({}, 404);
+    const types = {
+      html: "text/html",
+      css: "text/css",
+      svg: "image/svg+xml",
+      js: "text/javascript",
+      json: "application/json",
+      woff2: "font/woff2",
+      txt: "text/plain",
+    };
+    const ext = file.split(".").at(-1);
+    if (!Object.hasOwn(types, ext)) return json({}, 404);
+    const result = await fetch(
+      "https://raw.githubusercontent.com/hashem-sanaei/parseh/main/docs/" +
+        file,
+      { cf: { cacheTtl: 120, cacheEverything: true } },
+    );
+    if (!result.ok) return json({}, result.status);
+    return new Response(result.body, {
+      headers: {
+        "Content-Type": types[ext] + "; charset=utf-8",
+        "Cache-Control": "public, max-age=120",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+      },
+    });
   },
 };

@@ -335,7 +335,57 @@ function draw(value) {
     line.setLatLngs(points);
   });
 }
+const trainView = L.layerGroup();
+function closeTrain() {
+  if (map.hasLayer(trainView)) {
+    trainView.remove();
+    trainView.clearLayers();
+    route.addTo(map);
+    $("#atlas").classList.remove("trainView");
+  }
+}
+function ride(s) {
+  closeTrain();
+  roam(true);
+  route.remove();
+  $("#atlas").classList.add("trainView");
+  for (const id of ["bus", "rail"]) {
+    layers[id].remove();
+    $("#" + id).setAttribute("aria-pressed", "false");
+  }
+  trainView.addTo(map);
+  const pts = s.path,
+    t = s.transfer;
+  L.polyline(pts, { weight: 11, color: "white" }).addTo(trainView);
+  L.polyline(pts.slice(0, t), { weight: 6, color: "#702ab1" }).addTo(trainView);
+  L.polyline(pts.slice(t - 1), { weight: 6, color: "#c72568" }).addTo(
+    trainView,
+  );
+  for (const [n, title, side] of [
+    [0, "دادمان · خط ۷", "right"],
+    [t, "تربیت مدرس · خط ۶", "left"],
+    [pts.length - 1, "مریم مقدس", "right"],
+  ]) {
+    L.circleMarker(pts[n], {
+      radius: 6,
+      weight: 3,
+      color: n ? "#c72568" : "#702ab1",
+      fillColor: "white",
+      fillOpacity: 1,
+    })
+      .bindTooltip(title, { permanent: true, direction: side })
+      .addTo(trainView);
+  }
+  map
+    .stop()
+    .fitBounds(L.latLngBounds(pts), {
+      paddingTopLeft: [108, 48],
+      paddingBottomRight: [108, 74],
+      animate: false,
+    });
+}
 function roam(v) {
+  if (!v) closeTrain();
   if (v) {
     tracking = false;
     tip.remove();
@@ -353,6 +403,7 @@ for (const type of ["wheel", "dblclick", "keydown", "touchstart"])
     { capture: true, passive: true },
   );
 $("#overview").onclick = () => {
+  closeTrain();
   roam(true);
   map
     .stop()
@@ -784,8 +835,7 @@ journal.onclick = (e) => {
     case "show":
       return view(s, j);
     case "metro":
-      roam(true);
-      map.stop().fitBounds(L.latLngBounds(s.path), { padding: [52, 85] });
+      ride(s);
       return;
     case "draw":
       return beginPath(i);
@@ -991,6 +1041,7 @@ for (const [a, b, name] of transit.stations) {
 }
 for (const [id, group] of Object.entries(layers)) {
   $("#" + id).onclick = () => {
+    closeTrain();
     const on = !map.hasLayer(group);
     if (on) {
       group.addTo(map);

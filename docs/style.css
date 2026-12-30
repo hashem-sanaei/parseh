@@ -846,3 +846,16 @@ dialog form {
     display: none;
   }
 }
+.trainView nav,
+.trainView #layers,
+.trainView #mapTitle {
+  display: none;
+}
+.trainView #follow {
+  bottom: 28px;
+}
+@media (max-width: 780px) {
+  .trainView #tools {
+    display: none;
+  }
+}
