@@ -949,6 +949,64 @@ function render(i = index, initial = false) {
   select(i, false);
   if (initial && storyWindows.length) scroll();
 }
+// Each stop owns the incoming leg. Keep the former destination as a bend
+// unless it already lies exactly on the segment between its neighbours.
+function joinLegs(previous, removed, next) {
+  const left = removed.path || [],
+    right = next.path || [];
+  const a = map.project(L.latLng(left.at(-1) || previous), 18);
+  const b = map.project(L.latLng(right[0] || next), 18);
+  const via = map.project(L.latLng(removed), 18);
+  const onLine =
+    L.LineUtil.closestPointOnSegment(via, a, b).distanceTo(via) < 1e-6;
+  const path = [...left];
+  if (!onLine || (!left.length && !right.length))
+    path.push([removed.lat, removed.lng]);
+  const last = path.at(-1);
+  const duplicate =
+    last && right.length && last[0] === right[0][0] && last[1] === right[0][1];
+  const cost =
+    removed.cost == null && next.cost == null
+      ? null
+      : (removed.cost ?? 0) + (next.cost ?? 0);
+  const result = {
+    ...next,
+    path: path.concat(duplicate ? right.slice(1) : right),
+    spots: [...(removed.spots || []), ...(next.spots || [])],
+    cost,
+    source:
+      removed.source === "osrm" && next.source === "osrm" ? "osrm" : "manual",
+  };
+  delete result.transfer;
+  return result;
+}
+function removeStop(i) {
+  if (!owner || !editing || stops.length < 2) return;
+  const middle = i > 0 && i < stops.length - 1;
+  if (middle) {
+    const merged = joinLegs(stops[i - 1], stops[i], stops[i + 1]);
+    if (!validExtras(merged))
+      return notify(
+        "حذف انجام نشد. مجموع هزینه یا تعداد نقاط بیش از ظرفیت این مسیر است.",
+      );
+    const message =
+      "«" +
+      stops[i].title +
+      "» و یادداشت و عکس‌های خود توقف حذف شوند؟ مسیرها به هم وصل می‌شوند، مینی‌اسپات‌ها می‌مانند و هزینه‌ها جمع می‌شوند." +
+      (stops[i].mode === merged.mode
+        ? ""
+        : " وسیلهٔ مسیر ترکیبی " + modes[merged.mode][0] + " خواهد بود.");
+    if (!confirm(message)) return;
+    stops.splice(i, 2, merged);
+  } else {
+    if (!confirm("این توقف حذف شود؟")) return;
+    forget(i + 1);
+    stops.splice(i, 1);
+  }
+  commit(Math.min(i, stops.length - 1));
+  if (middle && !failed)
+    notify("دو بخش مسیر به هم وصل شدند. برای نمایش عمومی، انتشار را بزن.");
+}
 function commit(i) {
   save();
   render(i);
@@ -1054,10 +1112,7 @@ journal.onclick = (e) => {
       break;
     }
     case "remove":
-      if (!confirm("این توقف حذف شود؟")) return;
-      forget(i + 1);
-      stops.splice(i, 1);
-      return commit(Math.min(i, stops.length - 1));
+      return removeStop(i);
     default: {
       const k = i + (b.dataset.action === "up" ? -1 : 1);
       stops.splice(i, 1);
@@ -1635,9 +1690,9 @@ const spotDialog = $("#spotDialog"),
 function validExtras({ cost, spots }) {
   return (
     (cost === null ||
-      (Number.isSafeInteger(cost) && cost >= 0 && cost <= 999999999999)) &&
+      (Number.isSafeInteger(cost) && cost >= 0 && cost <= 999999999999999)) &&
     Array.isArray(spots) &&
-    spots.length <= 100 &&
+    spots.length <= 50000 &&
     spots.every(
       (p) =>
         p &&
@@ -1952,9 +2007,9 @@ $("#expense").onclick = () => {
     const raw = input.value
       .replace(/[٬,\s]/g, "")
       .replace(/[۰-۹٠-٩]/g, (c) => String(c.charCodeAt(0) & 15));
-    if (!/^[0-9]{0,12}$/.test(raw))
+    if (!/^[0-9]{0,15}$/.test(raw))
       return ($("#costHelp").textContent =
-        "مبلغ را به عدد صحیح و حداکثر ۱۲ رقم وارد کن.");
+        "مبلغ را به عدد صحیح و حداکثر ۱۵ رقم وارد کن.");
     drawing.cost = raw === "" ? null : Number(raw);
     spotDialog.close();
     previewPath();

@@ -21,3 +21,7 @@ In reader mode, landmarks are interleaved before the stop they lead to. Their sc
 ## Insert a numbered stop
 
 In edit mode use the green insert button above the destination. Tap the highlighted leg or move the map and confirm the purple marker. Name the stop and optionally enter a time. For a mapped leg the app snaps to the nearest segment, keeps both halves in order, assigns landmarks by along-route distance, copies the transport mode and leaves the existing fare on the original destination. For an unmapped leg it uses the selected location directly. Publish after reviewing the draft.
+
+## Remove an intermediate stop
+
+Deleting a stop between two others joins its incoming and outgoing tracks, preserving bends, landmarks and their photos. The original destination keeps its transport badge and receives the total of both known fares. The deleted stop's own journal entry and attachments are removed. Removing a first or last stop has no pair of legs to join.

@@ -82,10 +82,10 @@ function okay(s) {
     (s.cost == null ||
       (Number.isSafeInteger(s.cost) &&
         s.cost >= 0 &&
-        s.cost <= 999999999999)) &&
+        s.cost <= 999999999999999)) &&
     (s.spots === undefined ||
       (Array.isArray(s.spots) &&
-        s.spots.length <= 100 &&
+        s.spots.length <= 50000 &&
         s.spots.every(
           (p) =>
             p &&
@@ -184,7 +184,8 @@ export default {
     if (!Object.hasOwn(types, ext)) return json({}, 404);
     const result = await fetch(
       "https://raw.githubusercontent.com/hashem-sanaei/parseh/main/docs/" +
-        file + "?release=split4",
+        file +
+        "?release=join5",
       { cf: { cacheTtl: 120, cacheEverything: true } },
     );
     if (!result.ok) return json({}, result.status);
@@ -198,4 +199,3 @@ export default {
     });
   },
 };
-

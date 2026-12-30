@@ -108,3 +108,26 @@ test("landmarks and fares survive publishing and malformed values fail", async (
   s.spots[0].photos = ["javascript:void(0)"];
   assert.equal((await send(auth)).status, 400);
 });
+
+test("a merged leg can retain landmarks and costs from two full legs", async () => {
+  const saved = post.stops[1];
+  try {
+    post.stops[1] = {
+      ...saved,
+      cost: 1999999999998,
+      spots: Array.from({ length: 200 }, (_, i) => ({
+        title: String(i),
+        lat: 35.72,
+        lng: 51.42,
+        notes: "Note",
+        photos: ["art/2.svg"],
+      })),
+    };
+    assert.equal((await send(await launch(123))).status, 200);
+    const merged = JSON.parse(db.get("posts/tehran"))[1];
+    assert.deepEqual(merged.spots, post.stops[1].spots);
+    assert.equal(merged.cost, post.stops[1].cost);
+  } finally {
+    post.stops[1] = saved;
+  }
+});
