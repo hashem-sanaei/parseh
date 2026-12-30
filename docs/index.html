@@ -7,7 +7,7 @@
   <title>یک روز در تهران | پرسه</title>
   <link rel="stylesheet" href="vendor/leaflet.css" /><link
     rel="stylesheet"
-    href="style.css?v=story2"
+    href="style.css?v=addspot3"
   />
   <script async src="https://telegram.org/js/telegram-web-app.js"></script>
   <header>
@@ -40,7 +40,9 @@
         <button id="rail" aria-pressed="false">مترو</button
         ><button id="bus" aria-pressed="false">۳۰۵</button>
       </div>
+      <div id="aim" hidden aria-hidden="true"></div>
       <div id="drawing" hidden>
+        <div id="targetName"></div>
         <div class="draw-tabs">
           <button id="pathTab" aria-pressed="true">
             <i data-lucide="route"></i>مسیر
@@ -53,6 +55,9 @@
           </button>
         </div>
         <div id="drawHelp" role="status"></div>
+        <button id="centerAdd" hidden>
+          <i data-lucide="plus"></i><span></span>
+        </button>
         <div id="spotList"></div>
         <div class="draw-bottom">
           <button id="undo">واگرد</button><button id="clear">از نو</button
@@ -73,7 +78,9 @@
       </div>
       <div id="mapTitle"><i data-lucide="map-pin"></i> تهران، ایران</div>
       <button id="follow" hidden>بازگشت به روایت</button>
-      <div id="hint" hidden>برای افزودن توقف روی نقشه بزنید</div>
+      <button id="hint" hidden>
+        <i data-lucide="plus"></i>افزودن توقف اصلی
+      </button>
       <nav>
         <button id="prev" aria-label="توقف قبلی">
           <i data-lucide="chevron-right"></i>
@@ -135,6 +142,5 @@
   <script src="streets.js"></script>
   <script src="trip.js"></script>
   <script src="transit.js"></script>
-  <script src="journal.js?v=story2"></script>
+  <script src="journal.js?v=addspot3"></script>
 </html>
-

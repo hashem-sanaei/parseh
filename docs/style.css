@@ -1150,3 +1150,85 @@ dialog form {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.newSpot {
+  width: 100%;
+  margin-top: 12px;
+  color: #822c52;
+  background: #fff0f5;
+  border: 1px dashed #ae567a;
+  min-height: 46px;
+}
+.newSpot:hover {
+  background: #f9dfe9;
+}
+#targetName {
+  font-size: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-weight: 700;
+  text-align: center;
+}
+#drawing #centerAdd {
+  color: white;
+  background: #8c3055;
+  font-size: 14px;
+  min-height: 44px;
+}
+#drawing.stopPicker :is(.draw-tabs, #undo, #clear, #finish, #spotList),
+#drawing.quickPicker :is(.draw-tabs, #finish, #spotList) {
+  display: none;
+}
+#aim {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 26px;
+  height: 26px;
+  pointer-events: none;
+  border: 2px solid white;
+  outline: 2px solid #87224b;
+  border-radius: 100%;
+  background: #ffffff70;
+}
+#aim:before,
+#aim:after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 2px;
+  transform: translate(-50%, -50%);
+  background: #87224b;
+}
+#aim:after {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+@media (max-height: 630px) {
+  #drawing #targetName,
+  #drawing #drawHelp {
+    display: none;
+  }
+  #drawing button {
+    min-height: 32px;
+  }
+  #drawing #spotList {
+    display: none;
+  }
+}
+@media (max-width: 780px) {
+  #hint {
+    top: 10px;
+    right: 54%;
+    min-height: 36px;
+    font-size: 12px;
+  }
+  #atlas:has(#hint:not([hidden])) #layers {
+    top: 56px;
+  }
+}
+.sketching #camera {
+  inset: 0;
+}

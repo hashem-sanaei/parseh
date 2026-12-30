@@ -129,7 +129,7 @@ const map = L.map("map", {
   zoomControl: false,
   attributionControl: false,
   zoomSnap: 0.25,
-  zoomAnimation: true,
+  zoomAnimation: false,
   worldCopyJump: true,
   maxZoom: 19,
   minZoom: 2,
@@ -244,6 +244,7 @@ function buildRoute() {
     }).addTo(route);
     marker.on("click", () => {
       if (!drawing) jump(i);
+      else if (drawing.mode !== "path") pickLocation(marker.getLatLng());
     });
     marker.on("dragend", () => {
       const p = marker.getLatLng().wrap();
@@ -256,7 +257,7 @@ function buildRoute() {
     pins.push(marker);
     if (!drawing) spotPins(s.spots || [], route, false, i);
     const pts = s.path || [];
-    if (!pts.length || drawing?.i === i) return;
+    if (!pts.length || (drawing?.mode !== "stop" && drawing?.i === i)) return;
     const coords = [
       ...(i ? [L.latLng(stops[i - 1])] : []),
       ...pts.map((a) => L.latLng(a)),
@@ -846,7 +847,9 @@ function card(s, i) {
         "دادمان ← تربیت مدرس ← مریم مقدس</button>"
       : "") +
     (editing
-      ? '<div class="row"><button data-action="draw">' +
+      ? '<button class="newSpot" data-action="newSpot">' +
+        icon("map-pin-plus") +
+        'افزودن مینی‌اسپات</button><div class="row"><button data-action="draw">' +
         icon("route") +
         "ترسیم دستی</button>" +
         (i && ["walk", "snapp"].includes(s.mode)
@@ -946,22 +949,25 @@ $("#edit").onclick = () => {
   editing = !editing;
   render();
 };
-map.on("click", (e) => {
-  if (!editing || !owner) return;
-  if (drawing) {
-    const pos = e.latlng.wrap();
-    if (Math.abs(pos.lat) > 85) return;
-    if (drawing.mode === "spot")
-      return editSpot(
-        { lat: pos.lat, lng: pos.lng, title: "", notes: "", photos: [] },
-        -1,
-      );
+map.on("click", (e) => pickLocation(e.latlng));
+$("#centerAdd").onclick = () => pickLocation(map.getCenter());
+$("#hint").onclick = () => beginPath(index, "stop");
+function pickLocation(location) {
+  if (!editing || !owner || spotDialog.open) return;
+  const pos = location.wrap();
+  if (Math.abs(pos.lat) > 85) return;
+  if (drawing?.mode === "spot")
+    return editSpot(
+      { lat: pos.lat, lng: pos.lng, title: "", notes: "", photos: [] },
+      -1,
+    );
+  if (drawing?.mode === "path") {
     drawing.points.push([pos.lat, pos.lng]);
     return previewPath();
   }
   if (stops.length >= 500) return notify("حداکثر ۵۰۰ توقف");
-  const p = e.latlng.wrap();
-  if (Math.abs(p.lat) > 85) return;
+  const p = pos;
+  if (drawing) endPath(false);
   stops.push({
     title: "توقف تازه",
     notes: "",
@@ -975,7 +981,12 @@ map.on("click", (e) => {
     lng: p.lng,
   });
   commit(stops.length - 1);
-});
+  const field = journal.querySelector(
+    'article:last-of-type [data-name="title"]',
+  );
+  field?.focus({ preventScroll: true });
+  field?.select();
+}
 journal.addEventListener("input", (e) => {
   const { name } = e.target.dataset;
   if (!name) return;
@@ -1012,6 +1023,8 @@ journal.onclick = (e) => {
     case "metro":
       ride(s);
       return;
+    case "newSpot":
+      return beginPath(i, "spot");
     case "draw":
       return beginPath(i);
     case "route":
@@ -1263,6 +1276,24 @@ const sketch = L.layerGroup().addTo(map);
 function previewPath() {
   sketch.clearLayers();
   const { i, points } = drawing;
+  const addingStop = drawing.mode === "stop",
+    addingSpot = drawing.mode === "spot";
+  const placing = addingStop || addingSpot;
+  $("#drawing").classList.toggle("stopPicker", addingStop);
+  $("#drawing").classList.toggle("quickPicker", drawing.quick);
+  $("#targetName").textContent = addingStop
+    ? "توقف اصلی تازه در پایان روایت"
+    : "مسیر منتهی به " + stops[i].title;
+  $("#aim").hidden = $("#centerAdd").hidden = !placing;
+  $("#centerAdd span").textContent = addingStop
+    ? "افزودن توقف در مرکز نقشه"
+    : "افزودن مینی‌اسپات در مرکز نقشه";
+  $("#finish").textContent = addingSpot ? "ثبت تغییرات" : "ثبت مسیر";
+  if (addingStop) {
+    $("#drawHelp").textContent =
+      "روی محل توقف بزن یا نقشه را زیر نشانه جابه‌جا کن.";
+    return;
+  }
   const path = [
     ...(i ? [L.latLng(stops[i - 1])] : []),
     ...points,
@@ -1293,7 +1324,7 @@ function previewPath() {
   $("#pathTab").setAttribute("aria-pressed", String(!adding));
   $("#spotTab").setAttribute("aria-pressed", String(adding));
   $("#drawHelp").textContent = adding
-    ? "روی جای دیدنی بزن. برای جابه‌جایی، نشان را بکش."
+    ? "روی محل دلخواه بزن یا نقشه را زیر نشانه جابه‌جا کن."
     : "روی نقشه نقطه بگذار. برای حذف نقطه روی آن بزن.";
   $("#spotList").hidden = !adding || !drawing.spots.length;
   $("#spotList").replaceChildren(
@@ -1307,11 +1338,12 @@ function previewPath() {
   for (const id of ["#undo", "#clear"]) $(id).hidden = adding;
   $("#expense").classList.toggle("hasCost", drawing.cost !== null);
 }
-function beginPath(i) {
+function beginPath(i, mode = "path") {
   if (!owner || drawing) return;
   drawing = {
     i,
-    mode: "path",
+    mode,
+    quick: mode === "spot",
     spots: structuredClone(stops[i].spots || []),
     cost: stops[i].cost ?? null,
     points: structuredClone(stops[i].path || []),
@@ -1319,20 +1351,31 @@ function beginPath(i) {
   journal.inert = true;
   $("header").inert = true;
   $("#drawing").hidden = false;
+  $("#drawing").classList.toggle("stopPicker", mode === "stop");
   $("#hint").hidden = true;
   $("main").classList.add("sketching");
   roam(true);
   map.stop();
   buildRoute();
   requestAnimationFrame(() => {
-    map.invalidateSize();
+    map.invalidateSize({ animate: false, pan: false });
+    if (!drawing) return;
+    if (drawing.mode === "stop") {
+      previewPath();
+      return;
+    }
     map.fitBounds(
       L.latLngBounds([
         ...(i ? [L.latLng(stops[i - 1])] : []),
         ...drawing.points,
         L.latLng(stops[i]),
       ]),
-      { padding: [50, 85], maxZoom: 17 },
+      {
+        paddingTopLeft: [80, Math.min(190, map.getSize().y * 0.24)],
+        paddingBottomRight: [80, Math.min(280, map.getSize().y * 0.35)],
+        maxZoom: 17,
+        animate: false,
+      },
     );
     previewPath();
   });
@@ -1357,6 +1400,7 @@ function endPath(keep) {
   journal.inert = false;
   $("header").inert = false;
   $("#drawing").hidden = true;
+  $("#aim").hidden = true;
   map.invalidateSize();
   render(i);
 }
@@ -1602,7 +1646,7 @@ function fraction(p, i) {
 function spotPins(spots, group, edit, i) {
   spots.forEach((p, j) => {
     const pin = L.marker([p.lat, p.lng], {
-      draggable: edit,
+      draggable: edit && !drawing?.quick,
       zIndexOffset: edit ? 2500 : 650,
       alt: p.title,
       icon: L.divIcon({
@@ -1738,6 +1782,10 @@ function editSpot(p, j) {
   $("#removePlace").onclick = () => {
     if (confirm("این نقطه حذف شود؟")) {
       drawing.spots.splice(j, 1);
+      if (drawing.quick) {
+        spotDialog.close();
+        return endPath(true);
+      }
       spotDialog.close();
       previewPath();
     }
@@ -1755,11 +1803,21 @@ function editSpot(p, j) {
     };
     drawing.spots[j < 0 ? drawing.spots.length : j] = spot;
     spotDialog.close();
+    if (drawing.quick) {
+      endPath(true);
+      if (!failed)
+        notify(
+          "مینی‌اسپات در پیش‌نویس ذخیره شد. برای نمایش عمومی، انتشار را بزن.",
+        );
+      return;
+    }
     previewPath();
   };
+  if (drawing.quick) savePlace.textContent = "ذخیره در روایت";
   name.focus();
 }
 $("#expense").onclick = () => {
+  drawing.quick = false;
   modal(
     "هزینهٔ مسیر",
     '<label>مبلغ به تومان<input id="amount" inputmode="numeric" placeholder="مثلاً ۴۵٬۰۰۰"></label><small id="costHelp">برای حذف هزینه، مبلغ را خالی بگذار. صفر یعنی رایگان.</small><div class="row"><button class="solid" id="costSave">ثبت هزینه</button></div>',
@@ -1785,6 +1843,7 @@ $("#spotTab").onclick = () => {
   previewPath();
 };
 $("#pathTab").onclick = () => {
+  drawing.quick = false;
   drawing.mode = "path";
   previewPath();
 };
