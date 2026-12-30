@@ -1,0 +1,12 @@
+# پرسه
+
+[Open the journal](https://hashem-sanaei.github.io/parseh/)
+
+GitHub Pages serves the contents of docs from main. The public reader uses Leaflet and Vazirmatn. The Tehran sample ships with the site. New posts and published changes live in a separate Cloudflare Workers KV namespace. Browser drafts are local. Public mode needs no Telegram login.
+
+The Worker in worker.mjs takes POST requests with Telegram Mini App signed launch data. It verifies the Telegram production signature, bot identity, account ID and one-hour validity before granting access. Configure POSTS (KV), BOT_ID and OWNER_ID (Worker secrets). No bot token is required. Deploy changes to the Worker separately. Configure the GitHub Pages origin in the CORS headers if migrating. Use the Pages URL in BotFather.
+
+The sample uses illustrative times and an approximate home point. Lines 7 and 6 are mapped via Tarbiat Modares. Road geometry is a suggested OSRM route, not GPS history. The owner can draw exact paths by adding and dragging points. On-demand routing sends the selected endpoint coordinates to routing.openstreetmap.de after confirmation.
+
+Map extracts, transit routes and stations are derived from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), via Overpass and [OpenFreeMap](https://openfreemap.org/) / [OpenMapTiles](https://openmaptiles.org/), under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). Routing uses [OSRM](https://routing.openstreetmap.de/). Transit is a snapshot, not a timetable. See docs/vendor for library licenses.
+

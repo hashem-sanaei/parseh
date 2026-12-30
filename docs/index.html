@@ -1,0 +1,117 @@
+<!doctype html>
+<html dir="rtl" lang="fa">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  />
+  <title>یک روز در تهران | پرسه</title>
+  <link rel="stylesheet" href="vendor/leaflet.css" /><link
+    rel="stylesheet"
+    href="style.css"
+  />
+  <script async src="https://telegram.org/js/telegram-web-app.js"></script>
+  <header>
+    <div class="brand">
+      <span><i data-lucide="route"></i></span>پرسه
+    </div>
+    <select id="posts" aria-label="پست‌ها">
+      <option>یک روز در تهران</option>
+    </select>
+    <button hidden id="create" title="پست تازه" aria-label="پست تازه">
+      <i data-lucide="plus"></i>
+    </button>
+    <button hidden id="publish" class="solid">انتشار</button>
+    <button hidden id="edit" class="solid">
+      <i data-lucide="pencil"></i>ویرایش
+    </button>
+    <button
+      hidden
+      id="files"
+      aria-label="دریافت و بارگذاری سفر"
+      title="دریافت و بارگذاری سفر"
+    >
+      <i data-lucide="arrow-up-from-line"></i>
+    </button>
+  </header>
+  <main>
+    <section id="atlas" aria-label="نقشه سفر">
+      <div id="camera"><div id="map" dir="ltr"></div></div>
+      <div id="layers">
+        <button id="rail" aria-pressed="false">مترو</button
+        ><button id="bus" aria-pressed="false">۳۰۵</button>
+      </div>
+      <div id="drawing" hidden>
+        <button id="undo">واگرد</button><button id="clear">از نو</button
+        ><button id="finish" class="solid">ثبت مسیر</button
+        ><button id="cancel">لغو</button>
+      </div>
+      <div id="tools">
+        <button id="overview" title="نمای کل مسیر" aria-label="نمای کل مسیر">
+          <i data-lucide="scan"></i>
+        </button>
+        <button id="plus" aria-label="بزرگ‌نمایی">
+          <i data-lucide="plus"></i>
+        </button>
+        <button id="minus" aria-label="کوچک‌نمایی">
+          <i data-lucide="minus"></i>
+        </button>
+      </div>
+      <div id="mapTitle"><i data-lucide="map-pin"></i> تهران، ایران</div>
+      <button id="follow" hidden>بازگشت به روایت</button>
+      <div id="hint" hidden>برای افزودن توقف روی نقشه بزنید</div>
+      <nav>
+        <button id="prev" aria-label="توقف قبلی">
+          <i data-lucide="chevron-right"></i>
+        </button>
+        <div id="steps"></div>
+        <button id="next" aria-label="توقف بعدی">
+          <i data-lucide="chevron-left"></i>
+        </button>
+      </nav>
+    </section>
+    <button id="grip" aria-label="تغییر اندازه یا جمع کردن نقشه"></button>
+    <section id="journal" tabindex="0" aria-label="روایت سفر"></section>
+  </main>
+  <dialog id="exchange">
+    <form method="dialog">
+      <button aria-label="بستن"><i data-lucide="x"></i></button>
+    </form>
+    <h2>داده‌های سفر</h2>
+    <p>
+      با وارد کردن سفر، توقف‌های فعلی جایگزین می‌شوند. برای نگه داشتن آن‌ها
+      ابتدا یک نسخه دانلود کنید.
+    </p>
+    <textarea
+      dir="ltr"
+      id="json"
+      spellcheck="false"
+      aria-label="JSON"
+    ></textarea>
+    <div class="row">
+      <button id="copy">کپی</button><button id="download">دانلود JSON</button
+      ><button id="open">انتخاب فایل</button
+      ><button id="apply" class="solid">وارد کردن</button>
+    </div>
+    <input
+      type="file"
+      accept=".json,application/json"
+      hidden
+      id="inputfile"
+    /><small id="message" role="status"></small>
+  </dialog>
+  <dialog id="light">
+    <button id="close" aria-label="بستن"><i data-lucide="x"></i></button
+    ><img alt="" /><button id="back" aria-label="عکس قبلی">
+      <i data-lucide="chevron-right"></i></button
+    ><button id="forward" aria-label="عکس بعدی">
+      <i data-lucide="chevron-left"></i></button
+    ><span></span>
+  </dialog>
+  <div id="notice" hidden role="status"></div>
+  <script src="vendor/leaflet.js"></script>
+  <script src="vendor/lucide.min.js"></script>
+  <script src="streets.js"></script>
+  <script src="trip.js"></script>
+  <script src="transit.js"></script>
+  <script src="journal.js"></script>
+</html>

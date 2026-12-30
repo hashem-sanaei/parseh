@@ -1,0 +1,1289 @@
+"use strict";
+const $ = (s) => document.querySelector(s),
+  $$ = (s) => [...document.querySelectorAll(s)];
+const fa = (n) => String(n).replace(/[0-9]/g, (c) => "۰۱۲۳۴۵۶۷۸۹"[c]);
+const esc = (s) =>
+  String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const icon = (name) => '<i data-lucide="' + name + '"></i>';
+const modes = {
+  metro: ["مترو", "train-front", "#275d8e"],
+  walk: ["پیاده", "footprints", "#ae4026"],
+  snapp: ["اسنپ / تاکسی", "car-front", "#106556"],
+  bus: ["اتوبوس", "bus-front", "#704294"],
+};
+let key;
+const journal = $("#journal"),
+  reduced = matchMedia("(prefers-reduced-motion: reduce)");
+let owner = false,
+  postId = "tehran",
+  postName = "یک روز در تهران",
+  drawing = null;
+let stops = structuredClone(sample),
+  editing = false,
+  free = false,
+  index = 0,
+  progress = 0,
+  pins = [],
+  legs = [],
+  offsets = [],
+  warnTimer,
+  failed = false;
+function notify(t, persistent = false) {
+  clearTimeout(warnTimer);
+  $("#notice").textContent = t;
+  $("#notice").hidden = false;
+  if (!persistent)
+    warnTimer = setTimeout(() => ($("#notice").hidden = true), 3200);
+}
+function webImage(s) {
+  try {
+    return ["https:", "http:"].includes(new URL(s).protocol);
+  } catch {
+    return false;
+  }
+}
+function validPhoto(s) {
+  return (
+    typeof s === "string" &&
+    (/^art\/[1-6]\.svg$/.test(s) ||
+      (/^https?:\/\//i.test(s) && webImage(s)) ||
+      /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s))
+  );
+}
+function parse(text) {
+  const list = JSON.parse(text);
+  if (!Array.isArray(list) || !list.length || list.length > 500) throw Error();
+  return list.map(
+    ({
+      title,
+      time,
+      lat,
+      lng,
+      mode,
+      notes,
+      photos,
+      path,
+      source,
+      transfer,
+    }) => {
+      if (
+        ![title, time, notes, mode].every((v) => typeof v === "string") ||
+        !Object.hasOwn(modes, mode) ||
+        !Number.isFinite(lat) ||
+        Math.abs(lat) > 85 ||
+        !Number.isFinite(lng) ||
+        Math.abs(lng) > 180 ||
+        !Array.isArray(photos) ||
+        !photos.every(validPhoto)
+      )
+        throw Error();
+      if (
+        path !== undefined &&
+        (!Array.isArray(path) ||
+          !path.every(
+            (pt) =>
+              Array.isArray(pt) &&
+              pt.length === 2 &&
+              pt.every(Number.isFinite) &&
+              Math.abs(pt[0]) <= 85 &&
+              Math.abs(pt[1]) <= 180,
+          ))
+      )
+        throw Error();
+      return {
+        title,
+        time,
+        lat,
+        lng,
+        mode,
+        notes,
+        photos,
+        path,
+        source: ["osrm", "rail"].includes(source) ? source : "manual",
+        transfer: Number.isInteger(transfer) ? transfer : undefined,
+      };
+    },
+  );
+}
+function save() {
+  if (!owner) return;
+  try {
+    localStorage.setItem(key, JSON.stringify(stops));
+    if (failed) $("#notice").hidden = true;
+    failed = false;
+  } catch {
+    failed = true;
+    notify("ذخیره نشد. فضای مرورگر کافی نیست. فایل JSON را دانلود کنید.", true);
+  }
+}
+const map = L.map("map", {
+  zoomControl: false,
+  attributionControl: false,
+  zoomSnap: 0.25,
+  zoomAnimation: true,
+  worldCopyJump: true,
+  maxZoom: 19,
+  minZoom: 2,
+  preferCanvas: true,
+});
+// Draw the bundled Tehran streets on high-DPI tiles. Outside the extract, request standard OSM tiles.
+const layer = L.gridLayer({ keepBuffer: 2 });
+const cache = new Map();
+layer.createTile = function ({ x, y, z }, done) {
+  const f = 2 ** (z - 14),
+    tx = Math.floor(x / f),
+    ty = Math.floor(y / f),
+    id = tx + "-" + ty;
+  if (f < 1 || !streets[id]) {
+    const im = new Image();
+    im.onload = () => done(null, im);
+    im.onerror = () => done(Error("tile"), im);
+    im.src = "https://tile.openstreetmap.org/" + z + "/" + x + "/" + y + ".png";
+    return im;
+  }
+  const tile = document.createElement("canvas"),
+    ctx = tile.getContext("2d");
+  tile.width = tile.height = 512;
+  ctx.fillStyle = "#ece8dc";
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.translate((tx * f - x) * 512, (ty * f - y) * 512);
+  ctx.scale(f / 2, f / 2);
+  if (!cache.has(id))
+    cache.set(
+      id,
+      streets[id].map((s) => new Path2D(s)),
+    );
+  const paths = cache.get(id);
+  ctx.fillStyle = "#c4d6bb";
+  ctx.fill(paths[0]);
+  ctx.fillStyle = "#b8dada";
+  ctx.fill(paths[1]);
+  ctx.lineJoin = ctx.lineCap = "round";
+  for (let i = 2; i <= 5; i++) {
+    ctx.lineWidth = [0, 0, 4, 7, 10, 13][i] / Math.sqrt(f);
+    ctx.strokeStyle = i === 5 ? "#fff9e9" : "#fffef9";
+    ctx.stroke(paths[i]);
+  }
+  requestAnimationFrame(() => done(null, tile));
+  return tile;
+};
+layer.addTo(map);
+$("#atlas").insertAdjacentHTML(
+  "beforeend",
+  '<div class="credit"><a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> · <a href="https://routing.openstreetmap.de">OSRM</a></div>',
+);
+const labels = [
+  [35.7173, 51.4265, "هفت تیر"],
+  [35.7116, 51.407, "میدان ولیعصر"],
+  [35.7195, 51.4113, "بهجت‌آباد"],
+  [35.7278, 51.419, "عباس‌آباد"],
+  [35.737, 51.415, "آرژانتین"],
+  [35.75754, 51.41, "میدان ونک"],
+  [35.754, 51.394, "ده ونک"],
+  [35.761, 51.399, "شیرازی"],
+  [35.7137, 51.422, "کریم‌خان زند"],
+  [35.722, 51.421, "سنایی"],
+  [35.706, 51.414, "انقلاب"],
+  [35.73, 51.41, "یوسف‌آباد"],
+  [35.714, 51.401, "بلوار کشاورز"],
+];
+const names = L.layerGroup(
+  labels.map(([a, b, n]) =>
+    L.marker([a, b], {
+      interactive: false,
+      keyboard: false,
+      zIndexOffset: -1500,
+      icon: L.divIcon({
+        className: "",
+        iconSize: [0, 0],
+        html: '<span class="place">' + n + "</span>",
+      }),
+    }),
+  ),
+);
+map.on("zoomend", () => {
+  if (map.getZoom() >= 14 && !map.hasLayer(names)) names.addTo(map);
+  if (map.getZoom() < 14) names.remove();
+});
+const route = L.layerGroup().addTo(map);
+function pinIcon(i) {
+  return L.divIcon({
+    className: "",
+    iconSize: [0, 0],
+    html:
+      '<span class="pin ' +
+      (index === i ? "active" : "") +
+      '">' +
+      fa(i + 1) +
+      (index === i ? "<b>" + esc(stops[i].title) + "</b>" : "") +
+      "</span>",
+  });
+}
+function buildRoute() {
+  route.clearLayers();
+  pins = [];
+  legs = [];
+  stops.forEach((s, i) => {
+    const marker = L.marker(s, {
+      icon: pinIcon(i),
+      draggable: editing && !drawing,
+      autoPan: editing,
+      title: s.title,
+      alt: s.title,
+      zIndexOffset: i === index ? 1000 : 0,
+    }).addTo(route);
+    marker.on("click", () => {
+      if (!drawing) jump(i);
+    });
+    marker.on("dragend", () => {
+      const p = marker.getLatLng().wrap();
+      forget(i);
+      forget(i + 1);
+      s.lat = p.lat;
+      s.lng = p.lng;
+      commit(i);
+    });
+    pins.push(marker);
+    const pts = s.path || [];
+    if (!pts.length || drawing?.i === i) return;
+    const coords = [
+      ...(i ? [L.latLng(stops[i - 1])] : []),
+      ...pts.map((a) => L.latLng(a)),
+      L.latLng(s),
+    ];
+    const widths = coords.map((p, j) => (j ? p.distanceTo(coords[j - 1]) : 0));
+    const style = {
+      interactive: false,
+      weight: 6,
+      smoothFactor: 0.25,
+      dashArray: { walk: "4 9", bus: "10 7", metro: "15 4" }[s.mode] || null,
+    };
+    L.polyline(coords, {
+      interactive: false,
+      color: "#fffef9",
+      opacity: 0.97,
+      weight: 10,
+      smoothFactor: 0.25,
+    }).addTo(route);
+    L.polyline(coords, {
+      ...style,
+      color: "#596470",
+      weight: 4,
+      opacity: 0.74,
+    }).addTo(route);
+    if (s.source === "rail" && s.transfer && coords[s.transfer]) {
+      for (const [pos, name] of [
+        [0, "دادمان · ۷"],
+        [s.transfer, "تربیت مدرس · ۶"],
+      ]) {
+        L.circleMarker(coords[pos], {
+          radius: 7,
+          weight: 3,
+          color: "#502882",
+          fillColor: "white",
+          fillOpacity: 1,
+        })
+          .bindTooltip(name, { permanent: true, direction: "right" })
+          .addTo(route);
+      }
+      L.polyline(coords.slice(0, s.transfer), {
+        weight: 6,
+        color: "#702ab1",
+        interactive: false,
+      }).addTo(route);
+      L.polyline(coords.slice(s.transfer - 1), {
+        weight: 6,
+        color: "#c72568",
+        interactive: false,
+      }).addTo(route);
+      return;
+    }
+    legs.push({
+      i,
+      coords,
+      widths,
+      length: widths.reduce((a, b) => a + b),
+      line: L.polyline([], { ...style, color: modes[s.mode][2] }).addTo(route),
+    });
+  });
+  draw(progress);
+}
+function draw(value) {
+  progress = value;
+  legs.forEach(({ coords, widths, length, line, i }) => {
+    const j = i - 1;
+    const ratio = Math.min(1, Math.max(0, value - j));
+    if (line.last === ratio) return;
+    line.last = ratio;
+    let d = ratio * length,
+      points = [coords[0]];
+    for (let n = 1; n < coords.length; n++) {
+      const a = coords[n - 1],
+        b = coords[n];
+      if (d < widths[n]) {
+        const t = d / widths[n];
+        points.push([a.lat + t * (b.lat - a.lat), a.lng + t * (b.lng - a.lng)]);
+        break;
+      }
+      points.push(b);
+      d -= widths[n];
+    }
+    line.setLatLngs(points);
+  });
+}
+function roam(v) {
+  if (v) {
+    tracking = false;
+    tip.remove();
+  }
+  free = v;
+  $("#follow").hidden = !v || editing;
+}
+map.on("dragstart", () => roam(true));
+for (const type of ["wheel", "dblclick", "keydown", "touchstart"])
+  $("#map").addEventListener(
+    type,
+    (e) => {
+      if (type !== "touchstart" || e.touches.length > 1) roam(true);
+    },
+    { capture: true, passive: true },
+  );
+$("#overview").onclick = () => {
+  roam(true);
+  map
+    .stop()
+    .fitBounds(
+      L.latLngBounds(stops.flatMap((s) => [L.latLng(s), ...(s.path || [])])),
+      {
+        padding: [60, 96],
+        maxZoom: 16,
+      },
+    );
+};
+$("#plus").onclick = () => {
+  roam(true);
+  map.zoomIn();
+};
+$("#minus").onclick = () => {
+  roam(true);
+  map.zoomOut();
+};
+$("#follow").onclick = () => {
+  roam(false);
+  focusStop(true);
+};
+function focusStop(animate) {
+  const s = stops[index],
+    z = s.mode === "walk" ? 16 : 15;
+  const long = animate && map.getCenter().distanceTo(s) > 1750;
+  if (!animate || reduced.matches) {
+    map.setView(s, z, { animate: false });
+    return;
+  }
+  map.stop().flyTo(s, z, { duration: long ? 1.45 : 0.85 });
+  $("#camera")
+    .getAnimations()
+    .forEach((animation) => animation.cancel());
+  if (long)
+    $("#camera").animate(
+      [
+        { transform: "none" },
+        {
+          transform:
+            "perspective(950px) rotateX(6deg) rotateZ(-4deg) scale(1.06)",
+        },
+        { transform: "none" },
+      ],
+      { duration: 1450, easing: "ease-in-out" },
+    );
+}
+function select(i, animate = true) {
+  const old = index;
+  index = i;
+  for (const k of new Set([old, i]))
+    if (pins[k])
+      pins[k].setIcon(pinIcon(k)).setZIndexOffset(k === i ? 1000 : 0);
+  if (!free && (!animate || editing || reduced.matches || !tracking))
+    focusStop(animate);
+  $("#prev").disabled = i === 0;
+  $("#next").disabled = i === stops.length - 1;
+  const buttons = $$("#steps button");
+  buttons.forEach((b, k) => {
+    b.classList.toggle("on", k === i);
+    b.setAttribute("aria-current", k === i ? "step" : "false");
+  });
+  const current = buttons[i];
+  if (current) current.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+function measure() {
+  const articles = $$("article");
+  if (!articles.length) return;
+  offsets = articles.map((a) => a.offsetTop);
+  $("footer").style.minHeight =
+    Math.max(110, journal.clientHeight - articles.at(-1).offsetHeight + 2) +
+    "px";
+}
+let tracking = false,
+  frame = 0,
+  target;
+const tip = L.circleMarker([0, 0], {
+  radius: 7,
+  color: "white",
+  weight: 3,
+  fillColor: "#bd3e22",
+  fillOpacity: 1,
+  interactive: false,
+});
+function track(i, r) {
+  const leg = legs.find((l) => l.i === i + 1);
+  tracking = !!leg && r > 0.001 && r < 0.999;
+  if (!tracking) {
+    tip.remove();
+    cancelAnimationFrame(frame);
+    frame = 0;
+    if (leg || r < 0.001) focusAt(i + Number(r > 0.99));
+    return;
+  }
+  target = L.latLng(leg.line.getLatLngs().at(-1));
+  tip.setLatLng(target).addTo(map).bringToFront();
+  if (!frame) {
+    map.stop();
+    frame = requestAnimationFrame(chase);
+  }
+}
+function focusAt(j) {
+  if (stops[j] && map.getCenter().distanceTo(stops[j]) > 8)
+    map
+      .stop()
+      .flyTo(stops[j], stops[j].mode === "walk" ? 16 : 15, { duration: 0.65 });
+}
+function chase() {
+  frame = 0;
+  if (free || editing || !tracking) return;
+  const a = map.project(map.getCenter()),
+    b = map.project(target);
+  if (a.distanceTo(b) < 3) return;
+  map.panTo(map.unproject(a.add(b.subtract(a).multiplyBy(0.18))), {
+    animate: false,
+  });
+  frame = requestAnimationFrame(chase);
+}
+let pending = false;
+function scroll() {
+  pending = false;
+  let i = 0,
+    y = journal.scrollTop;
+  while (i < offsets.length - 1 && offsets[i + 1] <= y) i++;
+  const r =
+    i === offsets.length - 1
+      ? 0
+      : Math.min(
+          1,
+          Math.max(0, (y - offsets[i]) / (offsets[i + 1] - offsets[i])),
+        );
+  draw(i + r);
+  if (
+    !editing &&
+    !reduced.matches &&
+    (!free || Math.abs(index - (i + r)) > 0.04)
+  ) {
+    roam(false);
+    track(i, r);
+  }
+  // Hold the current pin around the midpoint to avoid repeated flights on tiny reversals.
+  const active = i + Number(r >= (index > i ? 0.46 : 0.54));
+  if (index !== active) {
+    roam(false);
+    select(active);
+  }
+}
+journal.onscroll = () => {
+  if (!pending) {
+    pending = true;
+    requestAnimationFrame(scroll);
+  }
+};
+function jump(i) {
+  if (i < 0 || i >= stops.length) return;
+  roam(false);
+  if (i === index) focusStop(true);
+  journal.scrollTo({
+    top: offsets[i],
+    behavior: reduced.matches || Math.abs(i - index) > 1 ? "instant" : "smooth",
+  });
+}
+$("#prev").onclick = () => jump(index - 1);
+$("#next").onclick = () => jump(index + 1);
+function meta(s, i) {
+  const [mode, symbol, color] = modes[s.mode];
+  return (
+    '<div class="meta">توقف ' +
+    fa(String(i + 1).padStart(2, "0")) +
+    '<span class="badge" style="--c:' +
+    color +
+    '">' +
+    icon(symbol) +
+    mode +
+    "</span><time>" +
+    esc(s.time) +
+    "</time></div>"
+  );
+}
+function card(s, i) {
+  const badge = meta(s, i);
+  const photo = s.photos.length
+    ? '<button class="photo" data-action="show"><img alt="' +
+      esc(s.title) +
+      '" src="' +
+      esc(s.photos[0]) +
+      '"><span>' +
+      icon("expand") +
+      (s.photos.length > 1 ? fa(s.photos.length) : "") +
+      "</span></button>"
+    : "";
+  const wait =
+    s.notes.includes("۳۰۵") && s.title.includes("شیرازی")
+      ? '<div class="wait">' + icon("bus-front") + "خط ۳۰۵ · اتوبوس نیامد</div>"
+      : "";
+  const body =
+    "<h1>" +
+    esc(s.title) +
+    "</h1>" +
+    photo +
+    wait +
+    "<p>" +
+    esc(s.notes) +
+    "</p>";
+  const field = (name, label) =>
+    "<label>" +
+    label +
+    '<input data-name="' +
+    name +
+    '" value="' +
+    esc(s[name]) +
+    '"></label>';
+  const actions =
+    '<div class="row"><button data-action="up" aria-label="بالا" ' +
+    (!i ? "disabled" : "") +
+    ">" +
+    icon("arrow-up") +
+    '</button><button data-action="down" aria-label="پایین" ' +
+    (i === stops.length - 1 ? "disabled" : "") +
+    ">" +
+    icon("arrow-down") +
+    '</button><button class="delete" data-action="remove" ' +
+    (stops.length === 1 ? "disabled" : "") +
+    ">" +
+    icon("trash-2") +
+    "حذف توقف</button></div>";
+  const thumbs =
+    '<div class="thumbs">' +
+    s.photos
+      .map(
+        (url, j) =>
+          '<div><button data-action="show" data-j="' +
+          j +
+          '"><img src="' +
+          esc(url) +
+          '" alt="عکس ' +
+          fa(j + 1) +
+          '"></button><button class="delete" data-action="erase" data-j="' +
+          j +
+          '" aria-label="حذف عکس">' +
+          icon("x") +
+          "</button></div>",
+      )
+      .join("") +
+    "</div>";
+  const fields =
+    '<div class="editor">' +
+    field("title", "عنوان") +
+    '<div class="row">' +
+    field("time", "ساعت") +
+    '<label>وسیله سفر<select data-name="mode">' +
+    Object.keys(modes)
+      .map(
+        (m) =>
+          '<option value="' +
+          m +
+          '" ' +
+          (m === s.mode ? "selected" : "") +
+          ">" +
+          modes[m][0] +
+          "</option>",
+      )
+      .join("") +
+    '</select></label></div><label>یادداشت<textarea data-name="notes">' +
+    esc(s.notes) +
+    "</textarea></label>" +
+    thumbs +
+    '<div class="row"><input class="url" aria-label="نشانی عکس" dir="ltr" placeholder="https://…"><button data-action="url">افزودن</button></div><input type="file" accept="image/*" multiple hidden><button data-action="upload">' +
+    icon("image-plus") +
+    "انتخاب عکس از دستگاه</button>" +
+    actions +
+    "</div>";
+  return (
+    '<article data-i="' +
+    i +
+    '">' +
+    badge +
+    (!editing && s.source === "rail"
+      ? '<button class="railtrip" data-action="metro">' +
+        icon("train-front") +
+        "دادمان ← تربیت مدرس ← مریم مقدس</button>"
+      : "") +
+    (editing
+      ? '<div class="row"><button data-action="draw">' +
+        icon("route") +
+        "ترسیم دستی</button>" +
+        (i && ["walk", "snapp"].includes(s.mode)
+          ? '<button data-action="route">مسیریابی خیابانی</button>'
+          : "") +
+        "</div>" +
+        fields
+      : body) +
+    (s.path?.length
+      ? '<small class="distance">' +
+        icon("route") +
+        distance(s, i) +
+        " · " +
+        (s.source === "osrm"
+          ? "مسیر پیشنهادی"
+          : s.source === "rail"
+            ? "خط ۷ و ۶"
+            : "مسیر دستی") +
+        "</small>"
+      : i
+        ? "<small>مسیر ثبت نشده</small>"
+        : "") +
+    "</article>"
+  );
+}
+const observer = new IntersectionObserver(
+  (entries) => {
+    for (const e of entries)
+      if (e.isIntersecting) {
+        const photo = e.target.querySelector(".photo");
+        if (photo && !reduced.matches)
+          photo.animate(
+            [
+              { opacity: 0.2, translate: "0 -18px", rotate: "5deg" },
+              { opacity: 1, translate: "0 3px", rotate: "-1deg" },
+              { translate: "0 0", rotate: "0deg" },
+            ],
+            { duration: 620, easing: "ease-out" },
+          );
+        observer.unobserve(e.target);
+      }
+  },
+  { root: journal, threshold: 0.15 },
+);
+const sizes = new ResizeObserver(measure);
+function render(i = index) {
+  tracking = false;
+  tip.remove();
+  observer.disconnect();
+  index = i;
+  progress = i;
+  roam(false);
+  $("#publish").hidden = !owner || !editing;
+  $("#create").hidden = !owner || editing;
+  $("#files").hidden = !owner || !editing;
+  $("#edit").hidden = !owner;
+  $("#hint").hidden = !editing;
+  $("#mapTitle").hidden = editing;
+  $("#edit").innerHTML =
+    icon(editing ? "check" : "pencil") + (editing ? "پایان ویرایش" : "ویرایش");
+  $("#steps").innerHTML = stops
+    .map(
+      (s, j) =>
+        '<button aria-label="' + esc(s.title) + '">' + fa(j + 1) + "</button>",
+    )
+    .join("");
+  $$("#steps button").forEach((b, j) => (b.onclick = () => jump(j)));
+  journal.innerHTML =
+    stops.map(card).join("") +
+    "<footer>" +
+    (editing
+      ? "برای جابه‌جایی، نشان را روی نقشه بکشید. تغییرات روی همین دستگاه ذخیره می‌شوند."
+      : "پایان سفر · " + fa(stops.length) + " توقف") +
+    "</footer>";
+  lucide.createIcons();
+  sizes.disconnect();
+  $$("article").forEach((a) => {
+    observer.observe(a);
+    sizes.observe(a);
+  });
+  measure();
+  journal.scrollTo({ top: offsets[i], behavior: "instant" });
+  buildRoute();
+  select(i, false);
+}
+function commit(i) {
+  save();
+  render(i);
+}
+$("#edit").onclick = () => {
+  if (!owner || drawing) return;
+  editing = !editing;
+  render();
+};
+map.on("click", (e) => {
+  if (!editing || !owner) return;
+  if (drawing) {
+    drawing.points.push([e.latlng.lat, e.latlng.lng]);
+    return previewPath();
+  }
+  if (stops.length >= 500) return notify("حداکثر ۵۰۰ توقف");
+  const p = e.latlng.wrap();
+  if (Math.abs(p.lat) > 85) return;
+  stops.push({
+    title: "توقف تازه",
+    notes: "",
+    time: new Date().toLocaleTimeString("fa-IR", {
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+    mode: "walk",
+    photos: [],
+    lat: p.lat,
+    lng: p.lng,
+  });
+  commit(stops.length - 1);
+});
+journal.addEventListener("input", (e) => {
+  const { name } = e.target.dataset;
+  if (!name) return;
+  const a = e.target.closest("article"),
+    s = stops[a.dataset.i];
+  if (name === "mode") forget(+a.dataset.i);
+  s[name] = e.target.value;
+  save();
+  if (name !== "notes") {
+    a.querySelector(".meta").outerHTML = meta(s, +a.dataset.i);
+    lucide.createIcons();
+    if (name === "mode") commit(+a.dataset.i);
+    else if (name === "title") {
+      pins[a.dataset.i].setIcon(pinIcon(+a.dataset.i));
+      $("#steps").children[a.dataset.i].setAttribute("aria-label", s.title);
+    }
+  }
+});
+journal.onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const a = b.closest("article"),
+    i = +a.dataset.i,
+    j = Number(b.dataset.j || 0),
+    s = stops[i];
+  switch (b.dataset.action) {
+    case "show":
+      return view(s, j);
+    case "metro":
+      roam(true);
+      map.stop().fitBounds(L.latLngBounds(s.path), { padding: [52, 85] });
+      return;
+    case "draw":
+      return beginPath(i);
+    case "route":
+      return streetPath(i, b);
+    case "upload":
+      return a.querySelector("[type=file]").click();
+    case "erase":
+      if (!confirm("عکس حذف شود؟")) return;
+      s.photos.splice(j, 1);
+      break;
+    case "url": {
+      const url = a.querySelector(".url").value.trim();
+      if (!validPhoto(url)) return notify("نشانی عکس معتبر نیست.");
+      s.photos.push(url);
+      break;
+    }
+    case "remove":
+      if (!confirm("این توقف حذف شود؟")) return;
+      forget(i + 1);
+      stops.splice(i, 1);
+      return commit(Math.min(i, stops.length - 1));
+    default: {
+      const k = i + (b.dataset.action === "up" ? -1 : 1);
+      stops.splice(i, 1);
+      stops.splice(k, 0, s);
+      for (let n = Math.min(i, k); n <= Math.max(i, k) + 1; n++) forget(n);
+      return commit(k);
+    }
+  }
+  commit(i);
+};
+journal.onchange = async (e) => {
+  if (!e.target.files) return;
+  const s = stops[e.target.closest("article").dataset.i];
+  for (const file of e.target.files) {
+    try {
+      const img = await createImageBitmap(file),
+        scale = Math.min(1, 1400 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = img.width * scale;
+      c.height = img.height * scale;
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      img.close();
+      s.photos.push(c.toDataURL("image/jpeg", 0.81));
+      save();
+    } catch {
+      notify("خواندن عکس ممکن نشد.");
+    }
+  }
+  if (stops.includes(s)) render(stops.indexOf(s));
+};
+const light = $("#light"),
+  exchange = $("#exchange");
+function view(s, j) {
+  const n = s.photos.length;
+  function update(delta) {
+    j = (j + delta + n) % n;
+    $("#light img").src = s.photos[j];
+    $("#light img").alt = s.title;
+    $("#light span").textContent = s.title + " · " + fa(j + 1) + " از " + fa(n);
+  }
+  $("#forward").hidden = $("#back").hidden = n < 2;
+  $("#forward").onclick = () => update(1);
+  $("#back").onclick = () => update(-1);
+  light.onkeydown = (e) => {
+    if (e.key === "ArrowLeft") update(1);
+    if (e.key === "ArrowRight") update(-1);
+  };
+  let start;
+  light.ontouchstart = (e) => (start = e.touches[0].clientX);
+  light.ontouchend = (e) => {
+    const d = e.changedTouches[0].clientX - start;
+    if (Math.abs(d) > 70) update(d > 0 ? 1 : -1);
+  };
+  update(0);
+  light.showModal();
+}
+$("#close").onclick = () => light.close();
+const json = $("#json"),
+  message = $("#message");
+$("#files").onclick = () => {
+  if (!owner || drawing) return;
+  json.value = JSON.stringify(stops, null, 2);
+  message.textContent = "";
+  exchange.showModal();
+};
+$("#copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(json.value);
+    message.textContent = "کپی شد.";
+  } catch {
+    json.select();
+    message.textContent = document.execCommand("copy")
+      ? "کپی شد."
+      : "متن را کپی کنید.";
+  }
+};
+$("#download").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([json.value], { type: "application/json" }),
+  );
+  a.download = "tehran.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+$("#open").onclick = () => $("#inputfile").click();
+$("#inputfile").onchange = async (e) => {
+  if (e.target.files[0]) json.value = await e.target.files[0].text();
+  e.target.value = "";
+};
+$("#apply").onclick = () => {
+  let next;
+  try {
+    next = parse(json.value);
+  } catch {
+    message.textContent =
+      "فایل معتبر نیست. مشخصات توقف‌ها و عکس‌ها را بررسی کنید.";
+    return;
+  }
+  if (confirm("سفر فعلی جایگزین شود؟")) {
+    stops = next;
+    commit(0);
+    exchange.close();
+  }
+};
+const grip = $("#grip"),
+  main = $("main");
+let startHeight, startY;
+function height(v) {
+  main.classList.toggle("mini", v < 0.21);
+  main.style.setProperty("--mh", Math.min(0.72, Math.max(0.13, v)) * 100 + "%");
+}
+grip.onpointerdown = (e) => {
+  startY = e.clientY;
+  startHeight = $("#atlas").clientHeight;
+  grip.setPointerCapture(e.pointerId);
+};
+grip.onpointermove = (e) => {
+  if (grip.hasPointerCapture(e.pointerId))
+    height((startHeight + e.clientY - startY) / main.clientHeight);
+};
+grip.onclick = (e) => {
+  if (!e.detail || Math.abs(startY - e.clientY) < 5)
+    height($("#atlas").clientHeight / main.clientHeight < 0.2 ? 0.39 : 0.13);
+};
+
+function telegram() {
+  const tg = window.Telegram?.WebApp;
+  if (!tg?.initData && !tg?.initDataUnsafe?.query_id) return;
+  tg.ready();
+  tg.expand();
+  if (tg.isVersionAtLeast("7.7")) tg.disableVerticalSwipes();
+  if (tg.isVersionAtLeast("6.1")) {
+    const sync = () => {
+      if (light.open || exchange.open) tg.BackButton.show();
+      else tg.BackButton.hide();
+    };
+    tg.BackButton.onClick(() => {
+      if (light.open) light.close();
+      else exchange.close();
+    });
+    for (const d of [light, exchange])
+      new MutationObserver(sync).observe(d, {
+        attributes: true,
+        attributeFilter: ["open"],
+      });
+  }
+}
+const layers = { rail: L.layerGroup(), bus: L.layerGroup() };
+const colors = [
+  "",
+  "#bf262d",
+  "#1254ad",
+  "#1598bd",
+  "#b87b13",
+  "#268644",
+  "#d42870",
+  "#7734bd",
+];
+for (const [id, paths] of Object.entries(transit.routes)) {
+  const layer = id === "305" ? layers.bus : layers.rail;
+  L.polyline(paths, {
+    color: colors[id] || "#00645d",
+    opacity: 0.78,
+    weight: 4,
+    interactive: false,
+    dashArray: id === "305" ? "7 6" : null,
+  }).addTo(layer);
+}
+for (const [a, b, name] of transit.stations) {
+  L.circleMarker([a, b], {
+    radius: 5,
+    color: "#29354c",
+    weight: 2,
+    fillColor: "white",
+    fillOpacity: 1,
+  })
+    .bindTooltip(esc(name))
+    .bindPopup(esc(name))
+    .addTo(layers.rail);
+}
+for (const [id, group] of Object.entries(layers)) {
+  $("#" + id).onclick = () => {
+    const on = !map.hasLayer(group);
+    if (on) {
+      group.addTo(map);
+      route.eachLayer((l) => l.bringToFront?.());
+    } else group.remove();
+    $("#" + id).setAttribute("aria-pressed", String(on));
+    if (on && !drawing) {
+      roam(true);
+      map.fitBounds(
+        id === "rail"
+          ? [
+              [35.704, 51.35],
+              [35.78, 51.44],
+            ]
+          : L.polyline(transit.routes["305"]).getBounds(),
+        { padding: [30, 50] },
+      );
+    }
+  };
+}
+function forget(i) {
+  if (stops[i]) {
+    delete stops[i].path;
+    delete stops[i].source;
+    delete stops[i].transfer;
+  }
+}
+function distance(s, i) {
+  const p = [
+    ...(i ? [L.latLng(stops[i - 1])] : []),
+    ...s.path.map((a) => L.latLng(a)),
+    L.latLng(s),
+  ];
+  const d = p.reduce((t, v, j) => (j ? t + p[j - 1].distanceTo(v) : 0), 0);
+  return d >= 1000
+    ? fa((d / 1000).toFixed(1)) + " کیلومتر"
+    : fa(Math.round(d)) + " متر";
+}
+const sketch = L.layerGroup().addTo(map);
+function previewPath() {
+  sketch.clearLayers();
+  const { i, points } = drawing;
+  const path = [
+    ...(i ? [L.latLng(stops[i - 1])] : []),
+    ...points,
+    L.latLng(stops[i]),
+  ];
+  L.polyline(path, { weight: 6, color: "#bd3b25", interactive: false }).addTo(
+    sketch,
+  );
+  points.forEach((p, n) => {
+    const m = L.marker(p, {
+      draggable: true,
+      icon: L.divIcon({ className: "vertex", iconSize: [14, 14] }),
+    }).addTo(sketch);
+    m.on("dragend", () => {
+      const pos = m.getLatLng();
+      points[n] = [pos.lat, pos.lng];
+      previewPath();
+    });
+    m.on("click", () => {
+      points.splice(n, 1);
+      previewPath();
+    });
+  });
+  $("#finish").disabled = !points.length;
+}
+function beginPath(i) {
+  if (!owner || drawing) return;
+  drawing = { i, points: structuredClone(stops[i].path || []) };
+  journal.inert = true;
+  $("header").inert = true;
+  $("#drawing").hidden = false;
+  $("#hint").hidden = true;
+  $("main").classList.add("sketching");
+  roam(true);
+  map.stop();
+  buildRoute();
+  requestAnimationFrame(() => {
+    map.invalidateSize();
+    map.fitBounds(
+      L.latLngBounds([
+        ...(i ? [L.latLng(stops[i - 1])] : []),
+        ...drawing.points,
+        L.latLng(stops[i]),
+      ]),
+      { padding: [50, 85], maxZoom: 17 },
+    );
+    previewPath();
+  });
+  notify("برای افزودن نقطه روی نقشه بزن. نقطه را بکش یا برای حذف لمس کن.");
+}
+function endPath(keep) {
+  const { i, points } = drawing;
+  if (keep) {
+    forget(i);
+    stops[i].path = points;
+    stops[i].source = "manual";
+    save();
+  }
+  drawing = null;
+  sketch.clearLayers();
+  $("main").classList.remove("sketching");
+  journal.inert = false;
+  $("header").inert = false;
+  $("#drawing").hidden = true;
+  map.invalidateSize();
+  render(i);
+}
+$("#finish").onclick = () => endPath(true);
+$("#cancel").onclick = () => endPath(false);
+$("#undo").onclick = () => {
+  drawing.points.pop();
+  previewPath();
+};
+$("#clear").onclick = () => {
+  drawing.points = [];
+  previewPath();
+};
+async function streetPath(i, b) {
+  const s = stops[i],
+    a = stops[i - 1];
+  if (
+    !owner ||
+    !a ||
+    !confirm(
+      "مختصات این دو توقف برای مسیریابی به routing.openstreetmap.de فرستاده شود؟",
+    )
+  )
+    return;
+  b.disabled = true;
+  try {
+    const profile = s.mode === "walk" ? "foot" : "car";
+    const result = await fetch(
+      "https://routing.openstreetmap.de/routed-" +
+        profile +
+        "/route/v1/driving/" +
+        a.lng +
+        "," +
+        a.lat +
+        ";" +
+        s.lng +
+        "," +
+        s.lat +
+        "?overview=full&geometries=geojson",
+    );
+    const data = await result.json();
+    if (!b.isConnected || drawing) return;
+    s.path = data.routes[0].geometry.coordinates.map(([x, y]) => [y, x]);
+    s.source = "osrm";
+    commit(i);
+  } catch {
+    notify("مسیریابی در دسترس نیست. مسیر را دستی رسم کن.");
+  } finally {
+    b.disabled = false;
+  }
+}
+const API = "https://parseh-journal.fireball-postbot.workers.dev";
+const authHeaders = () => ({
+  "X-Telegram-Init-Data": window.Telegram?.WebApp?.initData || "",
+});
+function draftKey() {
+  return "parseh:draft:" + postId;
+}
+async function start() {
+  $("main").inert = $("header").inert = true;
+  try {
+    const list = await (await fetch(API + "/api/posts")).json();
+    const post =
+      list.find(
+        (x) => x.id === new URLSearchParams(location.search).get("post"),
+      ) || list[0];
+    postId = post.id;
+    postName = post.name;
+    $("#posts").replaceChildren(...list.map((p) => new Option(p.name, p.id)));
+    $("#posts").value = postId;
+    stops = parse(
+      await (
+        await fetch(
+          postId === "tehran" && !post.date
+            ? "trip.json"
+            : API + "/api/post?id=" + postId,
+        )
+      ).text(),
+    );
+  } catch {
+    notify("نمایش نسخهٔ نمونه؛ اتصال به سرور برقرار نشد.");
+    postId = "";
+  }
+  key = draftKey();
+  render();
+  $("main").inert = $("header").inert = false;
+  new ResizeObserver(() => {
+    map.invalidateSize({ pan: true, animate: false });
+    measure();
+  }).observe(journal);
+  document.fonts.ready.then(measure);
+  if (document.readyState !== "complete")
+    await new Promise((resolve) =>
+      window.addEventListener("load", resolve, { once: true }),
+    );
+  telegram();
+  if (!postId || !window.Telegram?.WebApp?.initData) return;
+  try {
+    const res = await fetch(API + "/api/access", {
+      method: "POST",
+      headers: authHeaders(),
+    });
+    owner = res.ok && (await res.json()).owner === true;
+    if (owner) {
+      $("#edit").hidden = $("#create").hidden = false;
+      const pendingDraft = localStorage.getItem("parseh:new");
+      if (pendingDraft) {
+        const draft = JSON.parse(pendingDraft);
+        if (
+          localStorage.getItem("parseh:draft:" + draft.id) &&
+          confirm("ادامهٔ پیش‌نویس پست تازه؟")
+        ) {
+          postId = draft.id;
+          postName = draft.name;
+          key = draftKey();
+          stops = parse(localStorage.getItem(key));
+          editing = true;
+          render(0);
+          return;
+        }
+      }
+      const saved = localStorage.getItem(key);
+      if (saved && confirm("پیش‌نویس روی این دستگاه باز شود؟")) {
+        stops = parse(saved);
+        editing = true;
+        render(0);
+      }
+    }
+  } catch {
+    notify("دسترسی ویرایش تأیید نشد.");
+  }
+}
+$("#posts").onchange = (e) => (location.search = "?post=" + e.target.value);
+$("#create").onclick = () => {
+  if (!owner) return;
+  const title = prompt("عنوان پست جدید");
+  if (!title?.trim()) return;
+  postId = crypto.randomUUID();
+  postName = title.trim().slice(0, 65);
+  localStorage.setItem(
+    "parseh:new",
+    JSON.stringify({ id: postId, name: postName }),
+  );
+  key = draftKey();
+  const point = map.getCenter();
+  stops = [
+    {
+      title: "شروع",
+      time: "",
+      lat: point.lat,
+      lng: point.lng,
+      mode: "walk",
+      notes: "",
+      photos: [],
+    },
+  ];
+  $("#posts").add(new Option(postName, postId));
+  $("#posts").value = postId;
+  editing = true;
+  commit(0);
+  notify("نشان اول را به محل شروع بکش.");
+};
+$("#publish").onclick = async () => {
+  if (!owner || !editing) return;
+  const name = prompt("عنوان پست عمومی", postName)?.trim();
+  if (
+    !name ||
+    !confirm("همهٔ عکس‌ها و موقعیت‌های این پست برای عموم منتشر شوند؟")
+  )
+    return;
+  $("main").inert = $("header").inert = true;
+  try {
+    const res = await fetch(API + "/api/publish", {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ id: postId, name, stops }),
+    });
+    if (res.status === 403)
+      return notify("برای تأیید هویت، برنامه را دوباره از تلگرام باز کن.");
+    if (res.status === 413) return notify("حجم پست بیش از ۱۲ مگابایت است.");
+    if (!res.ok || !(await res.json()).ok) throw Error();
+    localStorage.removeItem(key);
+    location.search = "?post=" + postId;
+  } catch {
+    notify("انتشار انجام نشد. عنوان و عکس‌ها را بررسی کن.");
+  } finally {
+    $("main").inert = $("header").inert = false;
+  }
+};
+start();
