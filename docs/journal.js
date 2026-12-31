@@ -18,6 +18,7 @@ const modes = {
 let key;
 const journal = $("#journal"),
   reduced = matchMedia("(prefers-reduced-motion: reduce)");
+let publicPost=null,dirty=false;
 let owner = false,
   postId = "tehran",
   postName = "یک روز در تهران",
@@ -115,7 +116,7 @@ function parse(text) {
   );
 }
 function save() {
-  if (!owner) return;
+  if (!owner) return; dirty=true;
   try {
     localStorage.setItem(key, JSON.stringify(stops));
     if (failed) $("#notice").hidden = true;
@@ -916,7 +917,7 @@ function render(i = index, initial = false) {
   progress = i;
   roam(false);
   $("#publish").hidden = !owner || !editing;
-  $("#create").hidden = !owner || editing;
+  $("#people").hidden=!owner||editing;$("#create").hidden = !owner || editing;
   $("#files").hidden = !owner || !editing;
   $("#edit").hidden = !owner;
   $("#hint").hidden = !editing;
@@ -1250,15 +1251,15 @@ function telegram() {
   if (tg.isVersionAtLeast("7.7")) tg.disableVerticalSwipes();
   if (tg.isVersionAtLeast("6.1")) {
     const sync = () => {
-      if (light.open || exchange.open || spotDialog.open) tg.BackButton.show();
+      if (light.open || exchange.open || spotDialog.open || $("#audiencePanel").open || $("#sharePanel").open) tg.BackButton.show();
       else tg.BackButton.hide();
     };
     tg.BackButton.onClick(() => {
       if (light.open) light.close();
-      else if (spotDialog.open) spotDialog.close();
+      else if($("#audiencePanel").open)$("#audiencePanel").close();else if ($("#sharePanel").open) $("#sharePanel").close();else if (spotDialog.open) spotDialog.close();
       else exchange.close();
     });
-    for (const d of [light, exchange, spotDialog])
+    for (const d of [light, exchange, spotDialog,$("#audiencePanel"),$("#sharePanel")])
       new MutationObserver(sync).observe(d, {
         attributes: true,
         attributeFilter: ["open"],
@@ -1561,6 +1562,9 @@ async function start() {
       list.find(
         (x) => x.id === new URLSearchParams(location.search).get("post"),
       ) || list[0];
+    const requested=new URLSearchParams(location.search).get("post")
+    if(requested&&post.id!==requested)throw Error()
+    publicPost=post;document.title=post.name+" | پرسه"
     postId = post.id;
     postName = post.name;
     $("#posts").replaceChildren(...list.map((p) => new Option(p.name, p.id)));
@@ -1575,6 +1579,11 @@ async function start() {
       ).text(),
     );
   } catch {
+    if(new URLSearchParams(location.search).get("post")){
+      document.querySelector("main").inert=false
+      document.querySelector("main").innerHTML='<section style="margin:32px">این مسیر در دسترس نیست. کمی بعد دوباره تلاش کن. <a href="./">همهٔ مسیرها</a></section>'
+      return
+    }
     notify("نمایش نسخهٔ نمونه؛ اتصال به سرور برقرار نشد.");
     postId = "";
   }
@@ -1593,13 +1602,16 @@ async function start() {
   telegram();
   if (!postId || !window.Telegram?.WebApp?.initData) return;
   try {
+    const notice=document.createElement("small")
+    notice.textContent="در مینی‌اپ، نام، شناسهٔ تلگرام، نام کاربری و زمان بازدید برای صاحب پرسه ثبت می‌شود."
+    $("footer").append(document.createElement("br"),notice)
     const res = await fetch(API + "/api/access", {
       method: "POST",
       headers: authHeaders(),
     });
     owner = res.ok && (await res.json()).owner === true;
     if (owner) {
-      $("#edit").hidden = $("#create").hidden = false;
+      $("#people").hidden=$("#edit").hidden = $("#create").hidden = false;
       const pendingDraft = localStorage.getItem("parseh:new");
       if (pendingDraft) {
         const draft = JSON.parse(pendingDraft);
@@ -1610,7 +1622,7 @@ async function start() {
           postId = draft.id;
           postName = draft.name;
           key = draftKey();
-          stops = parse(localStorage.getItem(key));
+          dirty=true;stops = parse(localStorage.getItem(key));
           editing = true;
           render(0);
           return;
@@ -1618,7 +1630,7 @@ async function start() {
       }
       const saved = localStorage.getItem(key);
       if (saved && confirm("پیش‌نویس روی این دستگاه باز شود؟")) {
-        stops = parse(saved);
+        dirty=true;stops = parse(saved);
         editing = true;
         render(0);
       }
@@ -1656,33 +1668,6 @@ $("#create").onclick = () => {
   editing = true;
   commit(0);
   notify("نشان اول را به محل شروع بکش.");
-};
-$("#publish").onclick = async () => {
-  if (!owner || !editing) return;
-  const name = prompt("عنوان پست عمومی", postName)?.trim();
-  if (
-    !name ||
-    !confirm("همهٔ عکس‌ها و موقعیت‌های این پست برای عموم منتشر شوند؟")
-  )
-    return;
-  $("main").inert = $("header").inert = true;
-  try {
-    const res = await fetch(API + "/api/publish", {
-      method: "POST",
-      headers: { ...authHeaders(), "Content-Type": "application/json" },
-      body: JSON.stringify({ id: postId, name, stops }),
-    });
-    if (res.status === 403)
-      return notify("برای تأیید هویت، برنامه را دوباره از تلگرام باز کن.");
-    if (res.status === 413) return notify("حجم پست بیش از ۱۲ مگابایت است.");
-    if (!res.ok || !(await res.json()).ok) throw Error();
-    localStorage.removeItem(key);
-    location.search = "?post=" + postId;
-  } catch {
-    notify("انتشار انجام نشد. عنوان و عکس‌ها را بررسی کن.");
-  } finally {
-    $("main").inert = $("header").inert = false;
-  }
 };
 const spotDialog = $("#spotDialog"),
   spotContent = $("#spotContent"),

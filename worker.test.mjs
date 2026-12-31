@@ -131,3 +131,16 @@ test("a merged leg can retain landmarks and costs from two full legs", async () 
     post.stops[1] = saved;
   }
 });
+test("audience reads are owner-only and private starts require webhook authentication",async()=>{
+ const events=[]
+ const bindings={...env,HOOK_SECRET:"test",AUDIENCE:{idFromName:n=>n,get:()=>({fetch:async(_,o)=>{
+ const e=JSON.parse(o.body);events.push(e.type);return Response.json([])
+ }})}}
+ const submit=(path,id,secret="")=>launch(id).then(token=>worker.fetch(new Request("https://example.org/api/"+path,{method:"POST",headers:{"X-Telegram-Init-Data":token,"X-Telegram-Bot-Api-Secret-Token":secret},body:JSON.stringify({message:{from:{id},chat:{type:"private",id},text:"/start abc",date:1}})}),bindings))
+ assert.equal((await submit("people",555)).status,403)
+ assert.equal((await submit("bot",555)).status,403)
+ assert.equal((await submit("bot",555,"test")).status,200)
+ assert.equal((await (await submit("access",555)).json()).owner,false)
+ assert.equal((await submit("people",123)).status,200)
+ assert.deepEqual(events,["started","visited","list"])
+})

@@ -1247,3 +1247,30 @@ dialog form {
   color: #58665f;
   font-size: 14px;
 }
+#sharePanel{width:min(760px,96vw);max-height:90dvh;padding:20px}
+.shareHeading,.sharePair,.shareLayout{display:flex;align-items:center;gap:10px}
+.shareHeading{justify-content:space-between;margin-bottom:12px}
+.shareHeading h2{font-size:20px;margin:0}
+.shareActions,#linkActions,.shareActions label{display:grid;gap:7px;min-width:0}
+.shareActions{flex:1}
+.shareActions label{font-size:13px}
+.shareActions input,.shareActions select{min-width:0;width:100%;font-size:16px}
+.sharePair button{flex:1;padding-inline:4px}
+#posterPreview{width:48%;object-fit:contain;max-height:76dvh;border-radius:8px}
+#shareStatus,#posterInfo{font-size:13px;color:#75402e}
+#publicLink{font:13px/2 monospace}
+#sharePost{margin-right:auto}
+header:has(#sharePost) #edit{margin-right:0}
+@media(max-width:780px){#sharePost span,header:has(#publish:not([hidden])) .brand{display:none}#sharePost{margin-right:0}#posts{min-width:0;width:auto;flex:1}header:has(#publish:not([hidden])) #sharePost{margin-left:auto}}
+@media(max-width:590px){
+ #sharePanel{padding:14px}
+ .shareLayout{display:block}
+ #posterPreview{display:block;width:100%;max-height:34dvh;margin-bottom:10px}
+ .shareActions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .shareActions>*{grid-column:1/-1}
+ .shareActions label:not(#titleField){grid-column:auto}
+}
+#audiencePanel{max-height:85dvh}
+#audiencePanel [aria-pressed=true]{background:#163e38;color:white}
+#peopleList section{padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+@media(max-width:520px){header:has(#people:not([hidden])) .brand{display:none}header{gap:4px}#posts{min-width:0}}

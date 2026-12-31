@@ -7,7 +7,7 @@
   <title>یک روز در تهران | پرسه</title>
   <link rel="stylesheet" href="vendor/leaflet.css" /><link
     rel="stylesheet"
-    href="style.css?v=join5"
+    href="style.css?v=share6"
   />
   <script async src="https://telegram.org/js/telegram-web-app.js"></script>
   <header>
@@ -17,6 +17,8 @@
     <select id="posts" aria-label="پست‌ها">
       <option>یک روز در تهران</option>
     </select>
+    <button id="people" hidden aria-label="مخاطبان" title="مخاطبان"><i data-lucide="users"></i></button>
+<button id="sharePost" title="اشتراک‌گذاری و پوستر" aria-label="اشتراک‌گذاری و پوستر"><i data-lucide="share-2"></i><span>اشتراک‌گذاری</span></button>
     <button hidden id="create" title="پست تازه" aria-label="پست تازه">
       <i data-lucide="plus"></i>
     </button>
@@ -101,7 +103,32 @@
     </div>
     <div id="spotContent"></div>
   </dialog>
-  <dialog id="exchange">
+  <dialog id="audiencePanel" aria-labelledby="audienceHeading">
+<div class="shareHeading"><h2 id="audienceHeading">مخاطبان پرسه</h2><button id="dismissPeople" aria-label="بستن"><i data-lucide="x"></i></button></div>
+<p id="connection"></p>
+<div class="sharePair"><button data-filter="all">همه</button><button data-filter="started">استارت ربات</button><button data-filter="visited">مینی‌اپ</button></div>
+<div class="row"><input id="searchPeople" type="search" placeholder="نام، یوزرنیم یا شناسه"><button id="csv">خروجی CSV</button></div>
+<div id="peopleList" aria-live="polite"></div>
+</dialog>
+<dialog id="sharePanel" aria-labelledby="panelTitle">
+<div class="shareHeading"><h2 id="panelTitle">اشتراک‌گذاری</h2><button id="dismissShare" aria-label="بستن"><i data-lucide="x"></i></button></div>
+<div class="shareLayout">
+<img id="posterPreview" alt="پیش‌نمایش پوستر مسیر">
+<div class="shareActions">
+<label id="titleField">عنوان پست<input id="posterTitle" maxlength="65"></label>
+<label>عکس پوستر<select id="posterCover"></select></label>
+<label>اندازه<select id="posterSize"><option value="1350">پست · ۴:۵</option><option value="1920">استوری · ۹:۱۶</option><option value="1080">مربعی · ۱:۱</option></select></label>
+<small id="posterInfo" role="status"></small>
+<div id="linkActions">
+<input readonly dir="ltr" id="publicLink" aria-label="لینک مستقیم مسیر">
+<div class="sharePair"><button id="copyLink"><i data-lucide="copy"></i>کپی لینک</button><button id="sendTelegram"><i data-lucide="send"></i>تلگرام</button></div>
+<button class="solid" id="sendLink">اشتراک لینک</button>
+</div>
+<button class="solid" id="publishNow">انتشار پست و پوستر</button>
+<div class="sharePair"><button id="savePoster">دانلود پوستر</button><button id="sendPoster">ارسال عکس</button></div>
+<small role="status" id="shareStatus"></small>
+</div></div></dialog>
+<dialog id="exchange">
     <form method="dialog">
       <button aria-label="بستن"><i data-lucide="x"></i></button>
     </form>
@@ -142,5 +169,5 @@
   <script src="streets.js"></script>
   <script src="trip.js"></script>
   <script src="transit.js"></script>
-  <script src="journal.js?v=join5"></script>
-</html>
+  <script src="vendor/qrcode.js"></script><script src="journal.js?v=share6"></script>
+<script src="share.js?v=share6"></script></html>
