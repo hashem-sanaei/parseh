@@ -1,3 +1,8 @@
+const randomKey=()=>crypto.randomUUID().replaceAll("-","")
+async function digest(value){
+ const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))
+ return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("")
+}
 const assets = {}; // injected by bundle.py
 const publicKey =
   "e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d";
@@ -114,6 +119,26 @@ export default {
       return new Response(null, { status: 204, headers });
     if (req.method === "POST") {
       const audience=(payload)=>env.AUDIENCE.get(env.AUDIENCE.idFromName("people")).fetch("https://internal/events",{method:"POST",body:JSON.stringify(payload)})
+      if(path==="/api/phone-link"){
+        if(Number(req.headers.get("content-length"))>256)return json({},413)
+        const data=await req.json().catch(()=>null)
+        if(!/^[a-f0-9]{32}$/.test(data?.code||""))return json({},403)
+        const token=randomKey()+randomKey()
+        const r=await audience({type:"device",action:"exchange",code:await digest(data.code),hash:await digest(token)})
+        return r.ok?json({token}):json({},403)
+      }
+      if(path==="/api/phone-save"){
+        const token=req.headers.get("Authorization")||""
+        if(!/^Bearer [a-f0-9]{64}$/.test(token))return json({},403)
+        const hash=await digest(token.slice(7))
+        if(!(await audience({type:"device",action:"check",hash})).ok)return json({},403)
+        if(Number(req.headers.get("content-length"))>12000000)return json({},413)
+        const d=await req.json().catch(()=>null)
+        if(!d||typeof d.id!=="string"||!valid(d.id)||d.id==="tehran"||typeof d.op!=="string"||!valid(d.op)||d.op==="tehran"||
+          typeof d.name!=="string"||!d.name.trim()||d.name.length>65||!Array.isArray(d.stops)||!d.stops.length||d.stops.length>500||
+          !d.stops.every(v=>okay(v)&&!v.photos.length&&!(v.spots||[]).some(p=>p.photos.length)))return json({},400)
+        return audience({type:"device",action:"upload",hash,id:d.id,name:d.name,op:d.op,base:d.base,stops:d.stops})
+      }
       if(path==="/api/bot"){
         if(!env.HOOK_SECRET||req.headers.get("X-Telegram-Bot-Api-Secret-Token")!==env.HOOK_SECRET)return json({},403)
         const msg=(await req.json()).message
@@ -141,6 +166,16 @@ export default {
         return json({owner:isOwner})
       }
       if(!isOwner)return json({owner:false},403)
+      if(path==="/api/device"){
+        const data=await req.json().catch(()=>null)
+        if(data?.action==="issue"){
+          const code=randomKey()
+          const r=await audience({type:"device",action:"issue",code:await digest(code)})
+          return r.ok?json({code}):json({},503)
+        }
+        if(["revoke","status"].includes(data?.action))return audience({type:"device",action:data.action})
+        return json({},400)
+      }
       if(path==="/api/drafts"){
         if(Number(req.headers.get("content-length"))>12582912)return json({},413)
         const data=await req.json().catch(()=>null)
@@ -227,7 +262,7 @@ export default {
     if (!/^(?:vendor\/|art\/)?[a-zA-Z0-9_.-]+$/.test(file))
       return json({}, 404);
     const types = {
-      png:"image/png",jpg:"image/jpeg",html: "text/html",
+      apk:"application/vnd.android.package-archive",png:"image/png",jpg:"image/jpeg",html: "text/html",
       css: "text/css",
       svg: "image/svg+xml",
       js: "text/javascript",
@@ -238,6 +273,7 @@ export default {
     const ext = file.split(".").at(-1);
     if (!Object.hasOwn(types, ext)) return json({}, 404);
     if(!Object.hasOwn(assets,file))return json({},404)
+    if(ext==="apk")return new Response(assets[file],{headers:{"Content-Type":types.apk,"Content-Disposition":"attachment; filename=Parseh.apk","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}})
     const result=new Response(assets[file])
     if(file==="index.html"&&url.searchParams.has("post")){
       const id=url.searchParams.get("post")
@@ -267,12 +303,46 @@ export class Audience {
  constructor(ctx){
   this.storage=ctx.storage
   this.sql=ctx.storage.sql
+  this.sql.exec("CREATE TABLE IF NOT EXISTS device(k TEXT PRIMARY KEY,v TEXT,t INTEGER)")
   this.sql.exec("CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY,name TEXT,revision TEXT,updated INTEGER,total INTEGER)")
   this.sql.exec("CREATE TABLE IF NOT EXISTS parts(id TEXT,n INTEGER,content BLOB,PRIMARY KEY(id,n))")
   this.sql.exec("CREATE TABLE IF NOT EXISTS people(id TEXT PRIMARY KEY, name TEXT, username TEXT, started INTEGER, visited INTEGER)")
  }
  async fetch(req){
   const payload=await req.json()
+  if(payload.type==="device"){
+    const sql=(q,...args)=>this.sql.exec(q,...args).toArray()
+    const {action,code,hash}=payload
+    const now=Date.now()
+    if(action==="issue"){
+      sql("INSERT OR REPLACE INTO device VALUES('code',?,?)",code,now)
+      return json({ok:true})
+    }
+    if(action==="revoke"){sql("DELETE FROM device");return json({connected:false})}
+    if(action==="exchange"){
+      const [pending]=sql("SELECT * FROM device WHERE k='code'")
+      if(!pending||pending.v!==code||now-pending.t>300000)return json({},403)
+      this.storage.transactionSync(()=>{
+        sql("DELETE FROM device")
+        sql("INSERT INTO device VALUES('phone',?,?)",hash,now)
+      })
+      return json({ok:true})
+    }
+    const [phone]=sql("SELECT * FROM device WHERE k='phone'")
+    if(action==="status")return json({connected:!!phone,updated:phone?.t})
+    if(!phone||phone.v!==hash)return json({},403)
+    if(action==="check")return json({ok:true})
+    if(action==="upload"){
+      if(payload.base&&!sql("SELECT 1 FROM device WHERE k=? AND v=?",payload.id,payload.base).length){
+        if(sql("SELECT 1 FROM device WHERE k=? AND v=?",payload.id,payload.op).length)return json({revision:payload.op})
+        return json({},409)
+      }
+      const r=this.draft({...payload,action:"save"})
+      if(r.ok)sql("INSERT OR REPLACE INTO device VALUES(?,?,?)",payload.id,payload.op,now)
+      return r
+    }
+    return json({},400)
+  }
   if(payload.type==="draft")return this.draft(payload)
   const {type,user,time}=payload
   if(type==="list")return json(this.sql.exec("SELECT * FROM people ORDER BY max(coalesce(started,0),coalesce(visited,0)) DESC").toArray())

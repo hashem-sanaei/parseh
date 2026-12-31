@@ -1302,3 +1302,4 @@ header:has(#sharePost) #edit{margin-right:0}
 #recorder .rmark button{flex:none}
 #recorder #rstart.live{background:#a33629}
 @media(max-width:540px){#accountBar{gap:4px;padding-inline:5px}#accountBar button{padding-inline:6px}#accountBar #accountState{flex:1;font-size:11px}#people svg{display:none}#recorder{border-radius:16px}}
+@media(max-width:540px){#accountBar:has(#phoneOpen:not([hidden])){flex-wrap:wrap}#accountBar:has(#phoneOpen:not([hidden])) #accountState{order:5;flex-basis:100%;text-align:center}}

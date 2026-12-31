@@ -205,3 +205,32 @@ $("#csv").onclick=()=>{
  const text=rows.map(row=>row.map(v=>'"'+String(v).replace(/^(?=\s*[=+@-])/,"'").replaceAll('"','""')+'"').join(",")).join("\r\n")
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(["\ufeff"+text],{type:'text/csv;charset=utf-8'}));a.download='parseh-people.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
 }
+;(()=>{
+ const dialog=$("#phonePanel"),state=$("#phoneState"),field=$("#phoneKey")
+ let timer
+ async function device(action){
+  if(!owner)return
+  state.textContent="در حال بررسی…"
+  try{
+   const response=await fetch(API+"/api/device",{method:"POST",headers:{...authHeaders(),"Content-Type":"application/json"},body:JSON.stringify({action})})
+   if(!response.ok)throw Error()
+   const result=await response.json()
+   if(!dialog.open)return
+   field.value=result.code||""
+   $("#phoneCopy").hidden=!result.code
+   state.textContent=result.code?"کد یک‌بارمصرف آماده است.":result.connected?"گوشی متصل است.":"گوشی متصل نیست."
+   clearTimeout(timer)
+   if(result.code)timer=setTimeout(()=>{field.value="";$("#phoneCopy").hidden=true;device("status")},300000)
+  }catch{state.textContent="ارتباط برقرار نشد. دوباره از تلگرام وارد شو."}
+ }
+ $("#phoneOpen").onclick=()=>{if(owner){dialog.showModal();device("status")}}
+ $("#phoneIssue").onclick=()=>device("issue")
+ $("#phoneRevoke").onclick=()=>{if(confirm("ارسال از گوشی متوقف شود؟ پیش‌نویس‌های قبلی باقی می‌مانند."))device("revoke")}
+ $("#phoneClose").onclick=()=>dialog.close()
+ dialog.onclose=()=>{clearTimeout(timer);field.value="";$("#phoneCopy").hidden=true}
+ $("#copyPhone").onclick=async()=>{
+  field.select()
+  try{await navigator.clipboard.writeText(field.value);state.textContent="کد کپی شد."}
+  catch{state.textContent=document.execCommand("copy")?"کپی شد.":"کد را انتخاب و کپی کن."}
+ }
+})()

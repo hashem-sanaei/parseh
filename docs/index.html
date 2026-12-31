@@ -7,7 +7,7 @@
   <link rel="manifest" href="record.json"><link rel="apple-touch-icon" href="record.png"><title>یک روز در تهران | پرسه</title>
   <link rel="stylesheet" href="vendor/leaflet.css" /><link
     rel="stylesheet"
-    href="style.css?v=panel10"
+    href="style.css?v=panel11"
   />
   <script async src="https://telegram.org/js/telegram-web-app.js"></script>
   <header>
@@ -35,10 +35,10 @@
     </button>
   </header>
   <div id="accountBar">
-    <span id="accountState" role="status">بررسی حساب…</span>
+    <button id="phoneOpen" hidden>اندروید</button><span id="accountState" role="status">بررسی حساب…</span>
     <button id="recordTrip" hidden>ضبط مسیر</button>
     <button id="people" hidden><i data-lucide="users"></i>مخاطبان</button>
-    <button id="reloadApp" title="دریافت آخرین نسخه">نسخه ۱۰ ↻</button>
+    <button id="reloadApp" title="دریافت آخرین نسخه">نسخه ۱۱ ↻</button>
   </div>
   <main>
     <section id="atlas" aria-label="نقشه سفر">
@@ -108,7 +108,16 @@
     </div>
     <div id="spotContent"></div>
   </dialog>
-  <dialog id="audiencePanel" aria-labelledby="audienceHeading">
+  <dialog id="phonePanel" aria-label="اتصال اندروید">
+<div class="shareHeading"><h2>اتصال اندروید</h2><button id="phoneClose">بستن</button></div>
+<p>این گوشی فقط می‌تواند ضبط‌هایش را به پیش‌نویس‌های خصوصی بفرستد. اتصال گوشی تازه جای اتصال قبلی را می‌گیرد.</p>
+<a href="https://parseh-journal.pages.dev/Parseh.apk">دانلود پرسه برای اندروید</a>
+<p id="phoneState" role="status"></p>
+<button id="phoneIssue" class="solid">ساخت کد پنج‌دقیقه‌ای</button>
+<div id="phoneCopy" hidden><p>این کد را فقط در اپ پرسه وارد کن.</p><input id="phoneKey" dir="ltr" readonly style="width:100%" aria-label="کد اتصال"><button id="copyPhone">کپی کد</button></div>
+<p><button id="phoneRevoke">لغو اتصال و کد فعال</button></p>
+</dialog>
+<dialog id="audiencePanel" aria-labelledby="audienceHeading">
 <div class="shareHeading"><h2 id="audienceHeading">مخاطبان پرسه</h2><button id="dismissPeople" aria-label="بستن"><i data-lucide="x"></i></button></div>
 <p id="connection"></p>
 <div class="sharePair"><button data-filter="all">همه</button><button data-filter="started">استارت ربات</button><button data-filter="visited">مینی‌اپ</button></div>
@@ -174,5 +183,5 @@
   <script src="streets.js"></script>
   <script src="trip.js"></script>
   <script src="transit.js"></script>
-  <script src="vendor/qrcode.js"></script><script src="drafts.js?v=panel10"></script><script src="journal.js?v=panel10b"></script>
-<script src="share.js?v=panel10"></script><script src="record.js?v=10b"></script></html>
+  <script src="vendor/qrcode.js"></script><script src="drafts.js?v=panel11"></script><script src="journal.js?v=panel11b"></script>
+<script src="share.js?v=panel11"></script><script src="record.js?v=10b"></script></html>
