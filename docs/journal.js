@@ -917,7 +917,7 @@ function render(i = index, initial = false) {
   progress = i;
   roam(false);
   $("#publish").hidden = !owner || !editing;
-  $("#people").hidden=!owner||editing;$("#create").hidden = !owner || editing;
+  $("#people").hidden=!owner;$("#create").hidden = !owner || editing;
   $("#files").hidden = !owner || !editing;
   $("#edit").hidden = !owner;
   $("#hint").hidden = !editing;
@@ -1554,6 +1554,10 @@ const authHeaders = () => ({
 function draftKey() {
   return "parseh:draft:" + postId;
 }
+$("#reloadApp").onclick=()=>{
+ if(editing&&!confirm("صفحه دوباره بارگذاری شود؟"))return
+ const url=new URL(location.href);url.searchParams.set("refresh",Date.now());location.replace(url)
+}
 async function start() {
   $("main").inert = $("header").inert = true;
   try {
@@ -1595,12 +1599,15 @@ async function start() {
     measure();
   }).observe(journal);
   document.fonts.ready.then(measure);
-  if (document.readyState !== "complete")
-    await new Promise((resolve) =>
-      window.addEventListener("load", resolve, { once: true }),
-    );
-  telegram();
-  if (!postId || !window.Telegram?.WebApp?.initData) return;
+  const state=$("#accountState")
+  if(!window.Telegram?.WebApp?.initData && document.readyState!=="complete"){
+    await Promise.race([new Promise(r=>window.addEventListener("load",r,{once:true})),new Promise(r=>setTimeout(r,4500))])
+  }
+  if(!window.Telegram?.WebApp?.initData){
+    state.textContent="برای مدیریت، از دکمهٔ ربات وارد شو"
+    return
+  }
+  try{telegram()}catch{}
   try {
     const notice=document.createElement("small")
     notice.textContent="در مینی‌اپ، نام، شناسهٔ تلگرام، نام کاربری و زمان بازدید برای صاحب پرسه ثبت می‌شود."
@@ -1610,6 +1617,9 @@ async function start() {
       headers: authHeaders(),
     });
     owner = res.ok && (await res.json()).owner === true;
+    state.textContent=!res.ok?"ورود تأیید نشد؛ از ربات دوباره باز کن":owner?"پنل من":"حالت مشاهده"
+    if(owner)$("#people").hidden=false
+    if(!postId){state.textContent="ارتباط با مسیرها قطع است";return}
     if (owner) {
       $("#people").hidden=$("#edit").hidden = $("#create").hidden = false;
       const pendingDraft = localStorage.getItem("parseh:new");
@@ -1636,7 +1646,7 @@ async function start() {
       }
     }
   } catch {
-    notify("دسترسی ویرایش تأیید نشد.");
+    state.textContent="اتصال ناموفق؛ دوباره بارگذاری کن"
   }
 }
 $("#posts").onchange = (e) => (location.search = "?post=" + e.target.value);

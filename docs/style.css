@@ -1274,3 +1274,9 @@ header:has(#sharePost) #edit{margin-right:0}
 #audiencePanel [aria-pressed=true]{background:#163e38;color:white}
 #peopleList section{padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 @media(max-width:520px){header:has(#people:not([hidden])) .brand{display:none}header{gap:4px}#posts{min-width:0}}
+
+#accountBar{display:flex;align-items:center;gap:10px;padding:2px 3%;background:#e3efe9;color:#164338;font-size:12px;flex:none}
+#accountBar button{font-size:12px;min-height:34px;padding:3px 9px;white-space:nowrap}
+#accountBar #people{background:#164338;color:white}
+#reloadApp{margin-inline-start:auto;background:transparent;border:none}
+@media(max-width:520px){header:has(#edit:not([hidden])) .brand{display:none}}

@@ -144,3 +144,11 @@ test("audience reads are owner-only and private starts require webhook authentic
  assert.equal((await submit("people",123)).status,200)
  assert.deepEqual(events,["started","visited","list"])
 })
+test("private messages receive a Mini App button and groups get no reply", async()=>{
+ const sendMessage=async type=>(await worker.fetch(new Request("https://example.org/api/bot",{method:"POST",headers:{"X-Telegram-Bot-Api-Secret-Token":"test"},body:JSON.stringify({message:{from:{id:555},chat:{type,id:555},text:"hello"}})}),{...env,HOOK_SECRET:"test"})).json()
+ const reply=await sendMessage("private")
+ assert.equal(reply.method,"sendMessage")
+ assert.equal(reply.chat_id,555)
+ assert.match(reply.reply_markup.inline_keyboard[0][0].web_app.url,/^https:\/\/parseh-journal\./)
+ assert.deepEqual(await sendMessage("group"),{ok:true})
+})

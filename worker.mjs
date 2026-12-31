@@ -1,3 +1,4 @@
+const assets = {}; // injected by bundle.py
 const publicKey =
   "e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d";
 async function verified(raw,bot) {
@@ -116,11 +117,14 @@ export default {
       if(path==="/api/bot"){
         if(!env.HOOK_SECRET||req.headers.get("X-Telegram-Bot-Api-Secret-Token")!==env.HOOK_SECRET)return json({},403)
         const msg=(await req.json()).message
-        if(msg?.chat?.type==="private"&&msg.from?.id===msg.chat.id&&/^\/start(?:@\w+)?(?:\s|$)/.test(msg.text||"")&&!msg.from.is_bot){
+        if(msg?.chat?.type!=="private"||!msg.from?.id||msg.from.id!==msg.chat.id||msg.from.is_bot)return json({ok:true})
+        if(/^\/start(?:@\w+)?(?:\s|$)/.test(msg.text||"")&&!msg.from.is_bot){
           const result=await audience({type:"started",user:msg.from,time:msg.date})
           if(!result.ok)return json({},503)
         }
-        return json({ok:true})
+        return json({method:"sendMessage",chat_id:msg.chat.id,
+          text:"سلام، به پرسه خوش اومدی 🌿\nاز روی نقشه با من هم‌قدم شو. با هر اسکرول، عکس‌ها و قصه‌های مسیر رو می‌بینی.\n\nبرای شروع روی «باز کردن پرسه» بزن.\n\nبا استارت یا ورود به مینی‌اپ، نام، شناسه، نام کاربری و زمان ورودت برای صاحب پرسه ثبت می‌شه.",
+          reply_markup:{inline_keyboard:[[{text:"باز کردن پرسه",web_app:{url:"https://parseh-journal.fireball-postbot.workers.dev/?v=7"}}]]}})
       }
       const auth=await verified(req.headers.get("X-Telegram-Init-Data"),env.BOT_ID)
       if(!auth)return json({owner:false},403)
@@ -195,7 +199,7 @@ export default {
       if(!raw)return json({},404)
       return new Response(raw,{headers:{...headers,'Content-Type':'image/jpeg','Cache-Control':'public, max-age=120'}})
     }
-    // Serve the same public GitHub folder if Pages is still building.
+    // Assets are packaged with the Cloudflare release.
     const file = path === "/" ? "index.html" : path.slice(1);
     if (!/^(?:vendor\/|art\/)?[a-zA-Z0-9_.-]+$/.test(file))
       return json({}, 404);
@@ -210,13 +214,8 @@ export default {
     };
     const ext = file.split(".").at(-1);
     if (!Object.hasOwn(types, ext)) return json({}, 404);
-    const result = await fetch(
-      "https://raw.githubusercontent.com/hashem-sanaei/parseh/main/docs/" +
-        file +
-        "?release=share6",
-      { cf: { cacheTtl: 120, cacheEverything: true } },
-    );
-    if (!result.ok) return json({}, result.status);
+    if(!Object.hasOwn(assets,file))return json({},404)
+    const result=new Response(assets[file])
     if(file==="index.html"&&url.searchParams.has("post")){
       const id=url.searchParams.get("post")
       if(!valid(id))return json({},404)
@@ -232,7 +231,7 @@ export default {
     return new Response(result.body, {
       headers: {
         "Content-Type": types[ext] + "; charset=utf-8",
-        "Cache-Control": "public, max-age=120",
+        "Cache-Control": ext==="html"?"no-store":"public, max-age=120",
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
       },
