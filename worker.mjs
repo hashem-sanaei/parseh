@@ -115,10 +115,67 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url),
       path = url.pathname;
+      const audience=(payload)=>env.AUDIENCE.get(env.AUDIENCE.idFromName("people")).fetch("https://internal/events",{method:"POST",body:JSON.stringify(payload)})
+    const catalog=async()=>{
+      const entries=(await env.POSTS.get("index","json"))||[]
+      if(!env.AUDIENCE)return entries
+      const edits=await (await audience({type:"library",action:"catalog"})).json()
+      return [...edits.filter(e=>!e.hidden),...entries.filter(e=>!edits.some(x=>x.id===e.id))].sort((a,b)=>b.date-a.date)
+    }
+    const readPublic=async entry=>{
+      if(!entry)return null
+      if(entry.snapshot){
+        const response=await audience({type:"draft",action:"get",id:"pub:"+entry.id})
+        if(!response.ok)return null
+        return (await response.json()).stops
+      }
+      return env.POSTS.get("posts/"+entry.id,"json")
+    }
+    const manage=async()=>{
+      const body=await req.json().catch(()=>null)
+      if(!body)return json({},400)
+      const {action,id,revision,date}=body
+      const posts=await catalog()
+      const drafts=await (await audience({type:"draft",action:"list"})).json()
+      if(action==="list"){
+        const items=posts.map(p=>({id:p.id,name:p.name,date:p.date,visible:true,revision:drafts.find(d=>d.id===p.id)?.revision||""}))
+        for(const d of drafts)if(!posts.some(p=>p.id===d.id))items.push({id:d.id,name:d.name,date:0,visible:false,revision:d.revision,updated:d.updated})
+        return json({items:items.sort((a,b)=>(b.updated||b.date)-(a.updated||a.date))})
+      }
+      if(typeof id!=="string"||!valid(id))return json({},400)
+      const entry=posts.find(p=>p.id===id),draft=drafts.find(d=>d.id===id)
+      if(!entry&&!draft)return json({},404)
+      if((entry?.date||0)!==date||(draft?.revision||"")!==revision)return json({},409)
+      if(action==="view"){
+        if(draft&&(!entry||body.draft))return audience({type:"draft",action:"get",id})
+        const stops=await readPublic(entry)
+        return stops?json({stops}):json({},404)
+      }
+      if(!["private","public","delete"].includes(action)||body.confirm!==true)return json({},400)
+      if(action==="public"&&(!draft||entry))return json({},409)
+      if(action==="private"&&!entry)return json({},409)
+      let legacy=null
+      if(entry&&!entry.snapshot&&action==="private"){
+        legacy=await readPublic(entry)
+        if(!legacy)return json({},503)
+      }
+      const result=await audience({type:"library",action,id,revision,date,legacy,name:entry?.name})
+      if(result.ok&&entry&&action==="delete"){
+        await Promise.allSettled(["posts/","poster/"].map(k=>env.POSTS.delete(k+id)))
+      }
+      return result
+    }
     if (req.method === "OPTIONS")
       return new Response(null, { status: 204, headers });
     if (req.method === "POST") {
-      const audience=(payload)=>env.AUDIENCE.get(env.AUDIENCE.idFromName("people")).fetch("https://internal/events",{method:"POST",body:JSON.stringify(payload)})
+
+      if(path==="/api/trips"&&req.headers.has("Authorization")){
+        const token=req.headers.get("Authorization")
+        if(!/^Bearer [a-f0-9]{64}$/.test(token))return json({},403)
+        const check=await audience({type:"device",action:"manager",hash:await digest(token.slice(7))})
+        if(!check.ok)return json({},403)
+        return manage()
+      }
       if(path==="/api/phone-link"){
         if(Number(req.headers.get("content-length"))>256)return json({},413)
         const data=await req.json().catch(()=>null)
@@ -136,7 +193,7 @@ export default {
         const d=await req.json().catch(()=>null)
         if(!d||typeof d.id!=="string"||!valid(d.id)||d.id==="tehran"||typeof d.op!=="string"||!valid(d.op)||d.op==="tehran"||
           typeof d.name!=="string"||!d.name.trim()||d.name.length>65||!Array.isArray(d.stops)||!d.stops.length||d.stops.length>500||
-          !d.stops.every(v=>okay(v)&&!v.photos.length&&!(v.spots||[]).some(p=>p.photos.length)))return json({},400)
+          !d.stops.every(v=>okay(v)&&!v.photos.length&&(v.spots||[]).every(p=>p.photos.every(image=>image.startsWith("data:image/jpeg;base64,")&&image.length<=650000))))return json({},400)
         return audience({type:"device",action:"upload",hash,id:d.id,name:d.name,op:d.op,base:d.base,stops:d.stops})
       }
       if(path==="/api/bot"){
@@ -166,6 +223,7 @@ export default {
         return json({owner:isOwner})
       }
       if(!isOwner)return json({owner:false},403)
+      if(path==="/api/trips")return manage()
       if(path==="/api/device"){
         const data=await req.json().catch(()=>null)
         if(data?.action==="issue"){
@@ -173,7 +231,7 @@ export default {
           const r=await audience({type:"device",action:"issue",code:await digest(code)})
           return r.ok?json({code}):json({},503)
         }
-        if(["revoke","status"].includes(data?.action))return audience({type:"device",action:data.action})
+        if(["revoke","status","enable","disable"].includes(data?.action))return audience({type:"device",action:data.action})
         return json({},400)
       }
       if(path==="/api/drafts"){
@@ -226,13 +284,14 @@ export default {
         "index",
         JSON.stringify([entry, ...posts.filter((p) => p.id !== body.id)]),
       );
+      if(env.AUDIENCE)await audience({type:"library",action:"web",entry,stops:body.stops})
       if(body.draftRevision&&env.AUDIENCE)
         await audience({type:"draft",action:"published",id:body.id,base:body.draftRevision}).catch(()=>null)
       return json({ ok: true });
     }
     if (!["GET", "HEAD"].includes(req.method)) return json({}, 405);
     if (path === "/api/posts") {
-      const posts = (await env.POSTS.get("index", "json")) || [];
+      const posts=await catalog()
       if (!posts.some((p) => p.id === "tehran"))
         posts.push({ id: "tehran", name: "یک روز در تهران", date: 0 });
       return json(posts);
@@ -240,22 +299,18 @@ export default {
     if (path === "/api/post") {
       const id = url.searchParams.get("id") || "tehran";
       if (!valid(id)) return json({}, 400);
-      const item = await env.POSTS.get("posts/" + id);
-      if (item)
-        return new Response(item, {
-          headers: {
-            ...headers,
-            "content-type": "application/json; charset=utf-8",
-          },
-        });
+      const entry=(await catalog()).find(p=>p.id===id)
+      const item=await readPublic(entry)
+      if(item)return json(item)
       if (id !== "tehran") return json({}, 404);
     }
     if(path==='/api/preview.jpg'){
       const id=url.searchParams.get("post")
       if(!valid(id))return json({},400)
+      if(!(await catalog()).some(p=>p.id===id&&p.height))return json({},404)
       const raw=await env.POSTS.get('poster/'+id,'arrayBuffer')
       if(!raw)return json({},404)
-      return new Response(raw,{headers:{...headers,'Content-Type':'image/jpeg','Cache-Control':'public, max-age=120'}})
+      return new Response(raw,{headers:{...headers,'Content-Type':'image/jpeg','Cache-Control':'no-store'}})
     }
     // Assets are packaged with the Cloudflare release.
     const file = path === "/" ? "index.html" : path.slice(1);
@@ -278,7 +333,7 @@ export default {
     if(file==="index.html"&&url.searchParams.has("post")){
       const id=url.searchParams.get("post")
       if(!valid(id))return json({},404)
-      const posts=await env.POSTS.get("index","json")||[]
+      const posts=await catalog()
       const entry=posts.find(item=>item.id===id)||(id==="tehran"?{id,name:"یک روز در تهران",date:0}:null)
       if(!entry)return new Response("این پست پیدا نشد.",{status:404,headers:{"Content-Type":"text/plain;charset=utf-8"}})
       const text=entry.name.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")
@@ -303,6 +358,7 @@ export class Audience {
  constructor(ctx){
   this.storage=ctx.storage
   this.sql=ctx.storage.sql
+  this.sql.exec("CREATE TABLE IF NOT EXISTS catalog(id TEXT PRIMARY KEY,entry TEXT)")
   this.sql.exec("CREATE TABLE IF NOT EXISTS device(k TEXT PRIMARY KEY,v TEXT,t INTEGER)")
   this.sql.exec("CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY,name TEXT,revision TEXT,updated INTEGER,total INTEGER)")
   this.sql.exec("CREATE TABLE IF NOT EXISTS parts(id TEXT,n INTEGER,content BLOB,PRIMARY KEY(id,n))")
@@ -310,6 +366,46 @@ export class Audience {
  }
  async fetch(req){
   const payload=await req.json()
+  if(payload.type==="library"){
+    const sql=(q,...args)=>this.sql.exec(q,...args).toArray()
+    const {action,id,date,revision,legacy,entry,name}=payload
+    if(action==="catalog")return json(sql("SELECT entry FROM catalog").map(x=>JSON.parse(x.entry)))
+    const write=e=>sql("INSERT OR REPLACE INTO catalog VALUES(?,?)",e.id,JSON.stringify(e))
+    const get=k=>{
+      const [row]=sql("SELECT * FROM drafts WHERE id=?",k)
+      if(!row)return null
+      const decoder=new TextDecoder()
+      const text=sql("SELECT content FROM parts WHERE id=? ORDER BY n",k).map(p=>decoder.decode(p.content,{stream:true})).join("")+decoder.decode()
+      return {...row,stops:JSON.parse(text)}
+    }
+    const erase=k=>{sql("DELETE FROM parts WHERE id=?",k);sql("DELETE FROM drafts WHERE id=?",k)}
+    return this.storage.transactionSync(()=>{
+      if(action==="web"){
+        erase("pub:"+entry.id)
+        this.writeParts("pub:"+entry.id,entry.name,crypto.randomUUID(),entry.date,payload.stops)
+        write({...entry,snapshot:true})
+        return json({ok:true})
+      }
+      const draft=get(id),pub="pub:"+id
+      const [row]=sql("SELECT entry FROM catalog WHERE id=?",id)
+      if((draft?.revision||"")!==revision||row&&(JSON.parse(row.entry).date||0)!==date)return json({},409)
+      if(action==="public"&&draft){
+        if(!draft.stops.every(okay))return json({},400)
+        erase(pub)
+        this.writeParts(pub,draft.name,crypto.randomUUID(),Date.now(),draft.stops)
+        write({id,name:draft.name,date:Date.now(),snapshot:true})
+        erase(id)
+      }else if(action==="private"){
+        const content=legacy||get(pub)?.stops
+        if(!content)return json({},409)
+        this.writeParts(draft?crypto.randomUUID():id,name,crypto.randomUUID(),Date.now(),content)
+        erase(pub);write({id,hidden:true})
+      }else if(action==="delete"){
+        erase(id);erase(pub);write({id,hidden:true});sql("DELETE FROM device WHERE k=?",id)
+      }else return json({},400)
+      return json({ok:true})
+    })
+  }
   if(payload.type==="device"){
     const sql=(q,...args)=>this.sql.exec(q,...args).toArray()
     const {action,code,hash}=payload
@@ -329,8 +425,12 @@ export class Audience {
       return json({ok:true})
     }
     const [phone]=sql("SELECT * FROM device WHERE k='phone'")
-    if(action==="status")return json({connected:!!phone,updated:phone?.t})
+    const manager=!!sql("SELECT 1 FROM device WHERE k='manage'").length
+    if(action==="enable"&&phone){sql("INSERT OR REPLACE INTO device VALUES('manage','yes',?)",now);return json({connected:true,manager:true})}
+    if(action==="disable"){sql("DELETE FROM device WHERE k='manage'");return json({connected:!!phone,manager:false})}
+    if(action==="status")return json({connected:!!phone,updated:phone?.t,manager})
     if(!phone||phone.v!==hash)return json({},403)
+    if(action==="manager")return json({},manager?200:403)
     if(action==="check")return json({ok:true})
     if(action==="upload"){
       if(payload.base&&!sql("SELECT 1 FROM device WHERE k=? AND v=?",payload.id,payload.base).length){
@@ -354,7 +454,7 @@ export class Audience {
 
  draft({action,id,op,base,name,stops}){
   const sql=(query,...args)=>this.sql.exec(query,...args).toArray()
-  if(action==="list")return json(sql("SELECT * FROM drafts ORDER BY updated DESC"))
+  if(action==="list")return json(sql("SELECT * FROM drafts WHERE id NOT LIKE 'pub:%' ORDER BY updated DESC"))
   const [prior]=sql("SELECT * FROM drafts WHERE id=?",id)
   if(action==="get"){
     if(!prior)return json({},404)
@@ -372,11 +472,15 @@ export class Audience {
       sql("DELETE FROM drafts WHERE id=?",id)
       return
     }
+    this.writeParts(id,name,op,updated,stops)
+  })
+  return json({id,name,revision:op,updated,total:stops?.length})
+ }
+ writeParts(id,name,op,updated,stops){
+    const sql=(q,...args)=>this.sql.exec(q,...args).toArray()
     const bytes=new TextEncoder().encode(JSON.stringify(stops))
     for(let n=0;n<bytes.length;n+=500000)
       sql("INSERT INTO parts VALUES(?,?,?)",id,n,bytes.slice(n,n+500000).buffer)
     sql("INSERT OR REPLACE INTO drafts VALUES(?,?,?,?,?)",id,name,op,updated,stops.length)
-  })
-  return json({id,name,revision:op,updated,total:stops?.length})
  }
 }

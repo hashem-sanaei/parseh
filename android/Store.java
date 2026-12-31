@@ -18,13 +18,13 @@ final class Store extends SQLiteOpenHelper {
  final SharedPreferences prefs;
  static final ExecutorService io=Executors.newSingleThreadExecutor();
  static volatile String status="";
- Store(Context c){super(c,"tracks.db",null,1);app=c;prefs=c.getSharedPreferences("private",0);}
+ Store(Context c){super(c,"tracks.db",null,2);app=c;prefs=c.getSharedPreferences("private",0);}
  public void onCreate(SQLiteDatabase db){
   db.execSQL("CREATE TABLE trips(id TEXT PRIMARY KEY,name TEXT,remote TEXT,base TEXT,op TEXT,dirty INTEGER)");
-  db.execSQL("CREATE TABLE events(id TEXT,t INTEGER,x REAL,y REAL,kind TEXT,title TEXT)");
+  db.execSQL("CREATE TABLE events(id TEXT,t INTEGER,x REAL,y REAL,kind TEXT,title TEXT,note TEXT,photo TEXT)");
   db.execSQL("CREATE INDEX ix ON events(id)");
  }
- public void onUpgrade(SQLiteDatabase db,int a,int b){}
+ public void onUpgrade(SQLiteDatabase db,int a,int b){if(a<2){db.execSQL("ALTER TABLE events ADD COLUMN note TEXT");db.execSQL("ALTER TABLE events ADD COLUMN photo TEXT");}}
  static String uuid(){return UUID.randomUUID().toString();}
  static String clock(long t){return new SimpleDateFormat("HH:mm",Locale.US).format(new Date(t));}
  String token(){return prefs.getString("device","");}
@@ -34,9 +34,12 @@ final class Store extends SQLiteOpenHelper {
   prefs.edit().putString("last",id).apply();return id;
  }
  void append(String id,Location p,String kind,String title){
+  attach(id,p,kind,title,"","",System.currentTimeMillis());
+ }
+ void attach(String id,Location p,String kind,String title,String note,String photo,long time){
   SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
   try{
-   db.execSQL("INSERT INTO events VALUES(?,?,?,?,?,?)",new Object[]{id,System.currentTimeMillis(),p.getLatitude(),p.getLongitude(),kind,title});
+   db.execSQL("INSERT INTO events VALUES(?,?,?,?,?,?,?,?)",new Object[]{id,time,p.getLatitude(),p.getLongitude(),kind,title,note,photo});
    db.execSQL("UPDATE trips SET dirty=1,op=? WHERE id=?",new Object[]{uuid(),id});
    db.setTransactionSuccessful();
   }finally{db.endTransaction();}
@@ -54,11 +57,14 @@ final class Store extends SQLiteOpenHelper {
  JSONArray route(String id)throws Exception{
   JSONArray stops=new JSONArray(),path=new JSONArray(),spots=new JSONArray();
   JSONObject end=null;
-  try(Cursor c=getReadableDatabase().rawQuery("SELECT t,x,y,kind,title FROM events WHERE id=? ORDER BY rowid",new String[]{id})){
+  try(Cursor c=getReadableDatabase().rawQuery("SELECT t,x,y,kind,title,note,photo FROM events WHERE id=? ORDER BY rowid",new String[]{id})){
    while(c.moveToNext()){
     long t=c.getLong(0);double x=c.getDouble(1),y=c.getDouble(2);String kind=c.getString(3),title=c.getString(4);
     if(kind.equals("mark")){
-     spots.put(new JSONObject().put("title",title).put("lat",x).put("lng",y).put("notes",clock(t)).put("photos",new JSONArray()));continue;
+     JSONArray photos=new JSONArray();
+     if(!c.isNull(6)&&!c.getString(6).isEmpty())photos.put(c.getString(6));
+     String note=c.isNull(5)||c.getString(5).isEmpty()?"":" · "+c.getString(5);
+     spots.put(new JSONObject().put("title",title).put("lat",x).put("lng",y).put("notes",clock(t)+note).put("photos",photos));continue;
     }
     if(stops.length()==0||kind.equals("gap")||end!=null&&!end.getString("mode").equals(title)){
      if(end!=null){stops.put(end.put("path",path).put("spots",spots).put("title",kind.equals("gap")?"پیش از وقفه":"تغییر وسیله"));end=null;}

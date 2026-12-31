@@ -1620,7 +1620,7 @@ async function start() {
     });
     owner = res.ok && (await res.json()).owner === true;
     state.textContent=!res.ok?"ورود تأیید نشد؛ از ربات دوباره باز کن":owner?"پنل من":"حالت مشاهده"
-    if(owner)$("#phoneOpen").hidden=$("#recordTrip").hidden=$("#people").hidden=false
+    if(owner)$("#libraryOpen").hidden=$("#phoneOpen").hidden=$("#recordTrip").hidden=$("#people").hidden=false
     if(!postId){state.textContent="ارتباط با مسیرها قطع است";return}
     if (owner) {
       $("#people").hidden=$("#edit").hidden = $("#create").hidden = false;

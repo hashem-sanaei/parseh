@@ -141,23 +141,40 @@ async function backup(){
 }
 setInterval(()=>{if(panel.open&&owner&&changed&&session?.points.length&&Date.now()-saveAt>12000)backup()},13000)
 function clearOffer(){offer=null;el("suggestion").hidden=true}
-function sample(lat,lng,accuracy){
+let candidate=null,moving=false
+function movedEnough(prev,p,accuracy,speed){
+ const north=(p.lat-prev.lat)*111200,east=(p.lng-prev.lng)*111200*Math.cos(prev.lat*Math.PI/180)
+ const d=Math.hypot(east,north),err=Math.min(34,Math.hypot(accuracy||10,Math.min(prev.accuracy||10,18)))
+ const limit=moving?Math.max(6,err*.8):Math.max(14,err*1.3)
+ if(d<limit){candidate=null;if(speed<.65||d<3)moving=false;return false}
+ if(moving&&speed>=.7)return true
+ const agrees=candidate&&east*candidate.east+north*candidate.north>.75*d*candidate.d&&d>=candidate.d-4
+ candidate={east,north,d,votes:agrees?candidate.votes+1:1}
+ if(candidate.votes>=2&&(speed>=.75||d>Math.max(26,limit*1.6)&&candidate.votes>=3)){
+  candidate=null;moving=true;return true
+ }
+ return false
+}
+function sample(lat,lng,accuracy,speed=-1){
  if(!active||document.hidden||!Number.isFinite(lat)||!Number.isFinite(lng))return
- const t=Date.now(),points=session.points,prev=points.at(-1),p={lat,lng,t,mode:session.mode}
+ const t=Date.now(),points=session.points,prev=points.at(-1),p={lat,lng,t,accuracy,mode:session.mode}
  label("racc",accuracy?fa(Math.round(accuracy)):"—")
  if(accuracy>50)return label("rstate","دقت کم است؛ منتظر موقعیت بهتر…")
  const gap=!lastPoint||t-lastPoint.t>60000
  const delta=prev?distance(prev,p):0
  if(prev&&!gap&&delta>Math.max(70,(t-prev.t)/1000*65))return
+ if(gap){candidate=null;moving=false}
+ const moved=gap||movedEnough(prev,p,accuracy,speed??-1)
+ if(!moved){p.lat=prev.lat;p.lng=prev.lng}
  if(gap||!anchor||distance(anchor,p)>35)anchor={...p,i:points.length,asked:false}
- if(!anchor.asked&&!offer&&t-anchor.t>=Number(el("rwait").value)*1000){
+ if(!moving&&!anchor.asked&&!offer&&t-anchor.t>=Number(el("rwait").value)*1000){
   anchor.asked=true;offer=anchor
   el("suggestion").hidden=false
   el("suggestion").scrollIntoView({block:"nearest"})
   tg?.HapticFeedback?.notificationOccurred?.("success")
  }
  session.last=t;lastPoint=p
- if(gap||delta>=Math.max(8,(accuracy||0)*0.55)||prev.mode!==p.mode){
+ if(moved||prev.mode!==p.mode){
   p.gap=gap&&!!prev
   points.push(p);persist();paint(!prev)
  }else anchor.i=Math.min(anchor.i,points.length-1)
@@ -182,7 +199,7 @@ function begin(){
  function denied(){if(token!==epoch)return;stop();label("rstate","موقعیت دریافت نشد. مجوز مکان را در تنظیمات گوشی و تلگرام بررسی کن.")}
  function web(){
   if(!navigator.geolocation)return denied()
-  watch=navigator.geolocation.watchPosition(({coords:c})=>{if(token===epoch)sample(c.latitude,c.longitude,c.accuracy)},e=>{
+  watch=navigator.geolocation.watchPosition(({coords:c})=>{if(token===epoch)sample(c.latitude,c.longitude,c.accuracy,c.speed)},e=>{
    if(token!==epoch)return
    if(e.code===1)denied();else label("rstate","سیگنال ضعیف است؛ منتظر موقعیت…")
   },{enableHighAccuracy:true,timeout:20000,maximumAge:0})
@@ -192,7 +209,7 @@ function begin(){
   lm.init(()=>{
    if(token!==epoch)return
    if(!lm.isLocationAvailable)return web()
-   const read=()=>{if(!document.hidden&&token===epoch)lm.getLocation(p=>{if(token===epoch)p?sample(p.latitude,p.longitude,p.horizontal_accuracy):denied()})}
+   const read=()=>{if(!document.hidden&&token===epoch)lm.getLocation(p=>{if(token===epoch)p?sample(p.latitude,p.longitude,p.horizontal_accuracy,p.speed):denied()})}
    poll=setInterval(read,6000);read()
   })
  }else web()

@@ -10,6 +10,7 @@ import java.util.*;
 
 public final class Recorder extends Service implements LocationListener {
  static Recorder live;
+ final Motion motion=new Motion();
  Store store;String id,mode="walk",song="",last="",message="در انتظار GPS",previousMode="";
  final Handler handler=new Handler(Looper.getMainLooper());
  final ArrayList<double[]> line=new ArrayList<>();
@@ -29,6 +30,8 @@ public final class Recorder extends Service implements LocationListener {
  Notification ongoing(){
   return notification("route").setContentTitle("پرسه · ضبط مسیر روشن است").setOngoing(true).setOnlyAlertOnce(true)
    .setContentText(String.format(Locale.US,"%.2f km",meters/1000)+"   ·   "+message)
+   .addAction(new Notification.Action.Builder(null,"ثبت یادداشت",Memo.action(this,false)).build())
+   .addAction(new Notification.Action.Builder(null,"عکس",Memo.action(this,true)).build())
    .addAction(new Notification.Action.Builder(null,"پایان ضبط",act("stop")).build()).build();
  }
  public int onStartCommand(Intent intent,int flags,int startId){
@@ -45,7 +48,7 @@ public final class Recorder extends Service implements LocationListener {
    id=store.create(intent.getStringExtra("title"));started=System.currentTimeMillis();
    LocationManager lm=getSystemService(LocationManager.class);
    lm.requestLocationUpdates(LocationManager.GPS_PROVIDER,5000,0,this);
-   live=this;handler.post(tick);
+   live=this;Widget.refresh(this);handler.post(tick);
   }catch(Exception e){Store.status="مجوز مکان دقیق و GPS را بررسی کن";stopSelf();}
   return START_NOT_STICKY;
  }
@@ -59,21 +62,30 @@ public final class Recorder extends Service implements LocationListener {
   boolean gap=previous!=null&&now-lastFix>60000;
   float delta=previous==null?0:previous.distanceTo(p);
   if(!gap&&previous!=null&&delta>Math.max(90,65*(p.getElapsedRealtimeNanos()-previous.getElapsedRealtimeNanos())/1e9))return;
-  fix=p;lastFix=now;
-  if(gap||anchor==null||anchor.distanceTo(p)>35){anchor=p;anchorTime=now;offered=false;notices.cancel(17);}
-  if(!offered&&now-anchorTime>=120000){
-   offered=true;
-   notices.notify(17,notification("spots").setContentTitle("دو دقیقه اینجا ماندی").setContentText("این نقطه را در مسیر نگه داریم؟")
-    .setAutoCancel(true).addAction(new Notification.Action.Builder(null,"ثبت مینی‌اسپات",act("spot")).build()).build());
+  lastFix=now;
+  if(gap)motion.reset();
+  double angle=previous==null?0:Math.toRadians(previous.bearingTo(p));
+  boolean moved=previous==null||gap||motion.accept(delta*Math.sin(angle),delta*Math.cos(angle),p.getAccuracy(),previous.getAccuracy(),p.hasSpeed()?p.getSpeed():-1);
+  fix=moved?p:previous;
+  if(gap||anchor==null||anchor.distanceTo(fix)>32){
+   anchor=fix;anchorTime=now;offered=false;notices.cancel(17);Widget.refresh(this);
   }
-  if(previous==null||gap||delta>=Math.max(8,p.getAccuracy()*0.55)||!mode.equals(previousMode)){
-   store.append(id,p,gap?"gap":"point",mode);
-   line.add(new double[]{p.getLatitude(),p.getLongitude(),gap?1:0});
-   if(!gap)meters+=delta;
-   previous=p;previousMode=mode;
+  int minutes=new int[]{2,5,10}[store.prefs.getInt("delay",0)];
+  if(!offered&&now-anchorTime>=minutes*60000L&&!motion.moving){
+   offered=true;Widget.refresh(this);
+   notices.notify(17,notification("spots").setContentTitle(minutes+" دقیقه اینجا ماندی").setContentText("عکس یا خاطره‌ای از اینجا ثبت می‌کنی؟")
+    .setContentIntent(Memo.action(this,false)).setAutoCancel(true)
+    .addAction(new Notification.Action.Builder(null,"عکس",Memo.action(this,true)).build())
+    .addAction(new Notification.Action.Builder(null,"یادداشت",Memo.action(this,false)).build()).build());
+  }
+  if(moved||!mode.equals(previousMode)){
+   store.append(id,fix,gap?"gap":"point",mode);
+   line.add(new double[]{fix.getLatitude(),fix.getLongitude(),gap?1:0});
+   if(!gap&&moved)meters+=delta;
+   previous=fix;previousMode=mode;
    store.schedule();
   }
-  message="دقت "+Math.round(p.getAccuracy())+" متر";
+  message=(motion.moving?"در حرکت":"بدون حرکت تأییدشده")+" · دقت "+Math.round(p.getAccuracy())+" متر";
   readSong();
   if(now-lastUpload>30000){lastUpload=now;store.send();}
  }
@@ -122,7 +134,7 @@ public final class Recorder extends Service implements LocationListener {
  public void onDestroy(){
   handler.removeCallbacksAndMessages(null);detach();
   getSystemService(LocationManager.class).removeUpdates(this);
-  if(live==this){live=null;store.send();}
+  if(live==this){live=null;Widget.refresh(this);store.send();}
   if(notices!=null)notices.cancel(17);
   stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
  }

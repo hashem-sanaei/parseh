@@ -15,7 +15,7 @@ import static android.Manifest.permission.*;
 public final class Main extends Activity{
  final int pine=0xff103c36,ink=0xff173f38,orange=0xffa53e23;
  Store store;LinearLayout body;TextView stats,state,cloud,playing;Button toggle,music,spot,connect;
- EditText name;Trace trace;int mode=0;String[] modes={"walk","snapp","metro","bus"};
+ EditText name;RouteMap trace;ArrayList<double[]> points=new ArrayList<>();int mode=0;String[] modes={"walk","snapp","metro","bus"};
  Handler h=new Handler(Looper.getMainLooper());
  int px(int dp){return Math.round(dp*getResources().getDisplayMetrics().density);}
  GradientDrawable bg(int c){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(px(16));return d;}
@@ -41,7 +41,8 @@ public final class Main extends Activity{
   getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
   text("پرسه  /  ضبط مسیر",25).setTypeface(Typeface.DEFAULT_BOLD);
   state=text("",14);
-  trace=add(new Trace(),180);
+  button("سفرهای من  ·  خصوصی و عمومی",v->startActivity(new Intent(this,Trips.class)));
+  trace=add(new RouteMap(this),245);
   stats=text("",19);stats.setGravity(Gravity.CENTER);stats.setTypeface(Typeface.DEFAULT_BOLD);
   name=add(new EditText(this),50);name.setSingleLine();name.setHint("نام مسیر تازه");name.setTextColor(ink);name.setBackground(bg(Color.WHITE));name.setPadding(px(14),0,px(14),0);
   if(Recorder.live!=null)mode=Math.max(0,Arrays.asList(modes).indexOf(Recorder.live.mode));
@@ -54,13 +55,14 @@ public final class Main extends Activity{
   });
   toggle=button("شروع ضبط",v->{if(Recorder.live!=null)stopService(new Intent(this,Recorder.class));else start();});
   toggle.setTextColor(Color.WHITE);
-  spot=button("＋ ثبت مینی‌اسپات",v->{
-   Recorder r=Recorder.live;if(r==null||r.fix==null)return;
-   android.location.Location point=r.fix;
-   EditText input=new EditText(this);input.setHint("نام اینجا");
-   new AlertDialog.Builder(this).setTitle("مینی‌اسپات").setView(input).setPositiveButton("ثبت",(d,i)->{
-    String title=input.getText().toString().trim();if(!title.isEmpty()&&r==Recorder.live){r.mark(point,title);note("ثبت شد");}
-   }).setNegativeButton("لغو",null).show();
+  spot=button("＋ عکس یا یادداشت در این نقطه",v->startActivity(Memo.intent(this,false)));
+  button("افزودن ویجت پرسه",v->Widget.pin(this));
+  Spinner delay=add(new Spinner(this),45);
+  delay.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"پیشنهاد توقف پس از ۲ دقیقه","پیشنهاد توقف پس از ۵ دقیقه","پیشنهاد توقف پس از ۱۰ دقیقه"}));
+  delay.setSelection(store.prefs.getInt("delay",0));
+  delay.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+   public void onItemSelected(AdapterView<?> a,View v,int i,long id){store.prefs.edit().putInt("delay",i).apply();}
+   public void onNothingSelected(AdapterView<?> a){}
   });
   playing=text("",15);
   music=button("موسیقی",v->{
@@ -81,9 +83,9 @@ public final class Main extends Activity{
    }).setNegativeButton("لغو",null).show();
   });
   button("همگام‌سازی اکنون",v->{if(store.token().isEmpty())note("ابتدا گوشی را متصل کن");else store.send();});
-  button("مسیرهای روی گوشی",v->history());
+  button("آرشیو آفلاین گوشی",v->history());
   text("با شروع ضبط، موقعیت حتی با صفحهٔ خاموش تا زمان توقف در گوشی ثبت می‌شود. اگر متصل باشی، مسیر خودکار به پنل خصوصی‌ات می‌رود. برای حذف دسترسی گوشی از پنل تلگرام استفاده کن.",13);
-  trace.points=store.line(store.prefs.getString("last",""));
+  points=store.line(store.prefs.getString("last",""));
   if(!store.token().isEmpty())store.send();
  }
  void history(){
@@ -93,12 +95,24 @@ public final class Main extends Activity{
   }
   if(ids.isEmpty()){note("هنوز نقطه‌ای ثبت نشده");return;}
   new AlertDialog.Builder(this).setTitle("مسیرها").setItems(names.toArray(new String[0]),(d,i)->{
-   Trace preview=new Trace();preview.points=store.line(ids.get(i));preview.setMinimumHeight(px(250));
-   StringBuilder marks=new StringBuilder();
-   try(android.database.Cursor c=store.getReadableDatabase().rawQuery("SELECT t,title FROM events WHERE kind='mark' AND id=? ORDER BY rowid",new String[]{ids.get(i)})){
-    while(c.moveToNext())marks.append(Store.clock(c.getLong(0))).append("  ").append(c.getString(1)).append("\n");
+   RouteMap preview=new RouteMap(this);preview.show(store,ids.get(i),store.line(ids.get(i)));preview.setMinimumHeight(px(280));
+   LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);int number=0;
+   try(android.database.Cursor c=store.getReadableDatabase().rawQuery("SELECT t,title,note,photo FROM events WHERE kind='mark' AND id=? ORDER BY rowid",new String[]{ids.get(i)})){
+    while(c.moveToNext()){
+     TextView entry=new TextView(this);entry.setPadding(px(14),px(6),px(14),px(6));entry.setTextColor(ink);
+     entry.setText((++number)+" · "+Store.clock(c.getLong(0))+"  "+c.getString(1)+(c.isNull(2)||c.getString(2).isEmpty()?"":"\n"+c.getString(2)));
+     list.addView(entry);
+     if(!c.isNull(3)&&!c.getString(3).isEmpty()){
+      byte[] bytes=android.util.Base64.decode(c.getString(3).substring(23),android.util.Base64.DEFAULT);
+      BitmapFactory.Options opt=new BitmapFactory.Options();opt.inSampleSize=4;
+      ImageView photo=new ImageView(this);photo.setImageBitmap(BitmapFactory.decodeByteArray(bytes,0,bytes.length,opt));list.addView(photo,-1,px(110));
+     }
+    }
    }
-   new AlertDialog.Builder(this).setTitle(names.get(i)).setView(preview).setMessage(marks.toString()).setPositiveButton("بستن",null).show();
+   LinearLayout wrap=new LinearLayout(this);wrap.setOrientation(LinearLayout.VERTICAL);wrap.addView(preview,-1,px(290));
+
+   ScrollView sc=new ScrollView(this);sc.addView(list);wrap.addView(sc,-1,px(145));
+   new AlertDialog.Builder(this).setTitle(names.get(i)).setView(wrap).setPositiveButton("بستن",null).setOnDismissListener(x->preview.destroy()).show();
   }).show();
  }
  boolean allowed(){return checkSelfPermission(ACCESS_FINE_LOCATION)==0&&(Build.VERSION.SDK_INT<33||checkSelfPermission(POST_NOTIFICATIONS)==0);}
@@ -116,11 +130,11 @@ public final class Main extends Activity{
   Recorder r=Recorder.live;boolean on=r!=null;name.setEnabled(!on);
   toggle.setText(on?"پایان ضبط":"شروع ضبط");toggle.setBackground(bg(on?orange:pine));
   spot.setEnabled(on&&r.fix!=null&&System.currentTimeMillis()-r.lastFix<30000);
-  if(on)trace.points=r.line;
-  trace.invalidate();
+  if(on)points=r.line;else if(store.prefs.getString("last","").isEmpty())points.clear();
+  trace.show(store,store.prefs.getString("last",""),points);
   state.setText(on?"● ضبط روشن  ·  "+r.message:"ضبط خاموش  ·  آخرین مسیر روی گوشی");
   long seconds=on?(System.currentTimeMillis()-r.started)/1000:0;
-  stats.setText(on?String.format(Locale.US,"%.2f km    ·    %02d:%02d    ·    ♫ %d",r.meters/1000,seconds/60,seconds%60,r.tracks):trace.points.size()+" نقطه");
+  stats.setText(on?String.format(Locale.US,"%.2f km    ·    %02d:%02d    ·    ♫ %d",r.meters/1000,seconds/60,seconds%60,r.tracks):points.size()+" نقطه");
   boolean active=enabled()&&store.prefs.getBoolean("music",false);
   music.setText(active?"خاموش کردن ثبت موسیقی":"فعال کردن ثبت Spotify");
   playing.setText(active?(on&&!r.song.isEmpty()?"♫ "+r.song:"آمادهٔ شناسایی اسپاتیفای"):"ثبت خودکار آهنگ خاموش است");
@@ -128,26 +142,6 @@ public final class Main extends Activity{
   cloud.setText((store.token().isEmpty()?"محلی":"اتصال تنظیم شده")+" · "+store.pending()+" مسیر در صف\n"+Store.status);
   h.postDelayed(this,1200);
  }};
- protected void onResume(){super.onResume();h.post(refresh);}
+ protected void onResume(){super.onResume();Widget.refresh(this);h.post(refresh);}
  protected void onPause(){h.removeCallbacks(refresh);super.onPause();}
- final class Trace extends View{
-  ArrayList<double[]> points=new ArrayList<>();
-  Trace(){super(Main.this);setBackground(bg(pine));}
-  protected void onDraw(Canvas c){
-   Paint p=new Paint(1);p.setStrokeWidth(px(1));p.setColor(0x1857deb9);
-   for(int x=px(18);x<getWidth();x+=px(26))c.drawLine(x,0,x,getHeight(),p);
-   for(int y=px(18);y<getHeight();y+=px(26))c.drawLine(0,y,getWidth(),y,p);
-   if(points.isEmpty()){p.setTextAlign(Paint.Align.CENTER);p.setTextSize(px(16));p.setColor(Color.WHITE);c.drawText("رد مسیر اینجا رسم می‌شود",getWidth()/2,getHeight()/2,p);return;}
-   double sx=181,sy=91,ex=-181,ey=-91,k=Math.cos(Math.toRadians(points.get(0)[0]));
-   for(double[] q:points){sx=Math.min(sx,q[1]);sy=Math.min(sy,q[0]);ex=Math.max(ex,q[1]);ey=Math.max(ey,q[0]);}
-   double scale=Math.min((getWidth()-px(44))/Math.max(.0001,(ex-sx)*k),(getHeight()-px(44))/Math.max(.0001,ey-sy));
-   float x=0,y=0;boolean first=true;p.setStrokeWidth(px(4));p.setStrokeCap(Paint.Cap.ROUND);
-   for(double[] q:points){
-    float a=(float)(getWidth()/2+(q[1]-(sx+ex)/2)*scale*k),b=(float)(getHeight()/2-(q[0]-(sy+ey)/2)*scale);
-    p.setColor(0xffb1f2d4);if(!first&&q[2]==0)c.drawLine(x,y,a,b,p);else c.drawCircle(a,b,px(6),p);
-    first=false;x=a;y=b;
-   }
-   p.setColor(0xffff9268);c.drawCircle(x,y,px(8),p);
-  }
- }
 }

@@ -1,0 +1,162 @@
+package dev.pages.parsehjournal;
+import android.app.*;
+import android.os.*;
+import android.content.*;
+import android.widget.*;
+import android.view.*;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.database.*;
+import android.database.sqlite.*;
+import org.json.*;
+import java.util.*;
+import java.io.*;
+import java.net.*;
+
+public final class Trips extends Activity {
+ Store db;LinearLayout body;ScrollView scroll;int epoch;boolean detail=false,busy=false;
+ final int pine=0xff123f38,red=0xff97351e;
+ int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
+ void put(View v,int height){
+  LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,height>0?dp(height):-2);p.topMargin=dp(10);body.addView(v,p);
+ }
+ TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(pine);t.setTextDirection(View.TEXT_DIRECTION_RTL);put(t,0);return t;}
+ Button btn(String s,Runnable action){
+  Button b=new Button(this);b.setText(s);b.setTextSize(15);b.setTextColor(pine);
+  GradientDrawable bg=new GradientDrawable();bg.setColor(0xffdfede5);bg.setCornerRadius(dp(14));b.setBackground(bg);
+  b.setOnClickListener(v->{if(!busy)action.run();});put(b,0);return b;
+ }
+ void reset(String name,boolean inside){
+  detail=inside;body.removeAllViews();scroll.scrollTo(0,0);
+  btn(inside?"بازگشت به سفرها":"بازگشت به ضبط",()->onBackPressed());
+  text(name,24).setTypeface(Typeface.DEFAULT_BOLD);
+ }
+ public void onCreate(Bundle b){
+  super.onCreate(b);db=Store.get(this);scroll=new ScrollView(this);body=new LinearLayout(this);
+  body.setOrientation(LinearLayout.VERTICAL);body.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+  body.setPadding(dp(17),dp(38),dp(17),dp(44));scroll.setBackgroundColor(0xfffaf7ef);scroll.addView(body);setContentView(scroll);load();
+ }
+ public void onBackPressed(){if(busy)return;if(detail)load();else finish();}
+ void fail(String message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
+ static class Trip{
+  String id,name,local;JSONObject data;boolean visible,dirty,manager;
+  Trip(JSONObject d,boolean manager){
+   data=d;this.manager=manager;id=d.optString("id");name=d.optString("name");visible=d.optBoolean("visible",true);
+  }
+  String label(){return data==null?"روی گوشی":visible?"عمومی":"خصوصی";}
+ }
+ JSONObject request(JSONObject data,String action)throws Exception{
+  JSONObject copy=new JSONObject(data.toString()).put("action",action);
+  if(!action.equals("view")&&!action.equals("list"))copy.put("confirm",true);
+  return Store.api("trips",copy,db.token());
+ }
+ static JSONArray read(String url)throws Exception{
+  HttpURLConnection c=(HttpURLConnection)new URL("https://parseh-journal.pages.dev/api/"+url).openConnection();
+  c.setConnectTimeout(10000);c.setReadTimeout(25000);
+  try(BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))){
+   StringBuilder s=new StringBuilder();String line;while((line=r.readLine())!=null)s.append(line);return new JSONArray(s.toString());
+  }finally{c.disconnect();}
+ }
+ void load(){
+  int version=++epoch;reset("سفرهای من",false);text("دریافت فهرست…",15);
+  Store.io.execute(()->{
+   LinkedHashMap<String,Trip> items=new LinkedHashMap<>();boolean manager=false;
+   try{
+    JSONArray rows=null;
+    if(!db.token().isEmpty())rows=request(new JSONObject(),"list").optJSONArray("items");
+    manager=rows!=null;
+    if(rows==null)rows=read("posts");
+    for(int i=0;i<rows.length();i++){
+     JSONObject row=rows.getJSONObject(i);if(!manager&&row.optLong("date")==0)continue;
+     Trip t=new Trip(row,manager);items.put(t.id,t);
+    }
+   }catch(Exception ignored){}
+   try(Cursor c=db.getReadableDatabase().rawQuery("SELECT id,remote,name,dirty FROM trips WHERE EXISTS(SELECT 1 FROM events WHERE events.id=trips.id) ORDER BY rowid DESC",null)){
+    while(c.moveToNext()){
+     String id=c.getString(1);
+     Trip t=items.get(id);
+     if(t==null){t=new Trip(new JSONObject(),false);t.data=null;t.id=id;t.name=c.getString(2);items.put(id,t);}
+     t.local=c.getString(0);t.dirty=c.getInt(3)==1;
+    }
+   }
+   boolean allowed=manager;
+   runOnUiThread(()->{
+    if(isFinishing()||version!=epoch)return;
+    reset("سفرهای من",false);
+    if(!allowed)text("برای مدیریت سفرهای ابری، در مینی‌اپ تلگرام ← اندروید ← فعال کردن مدیریت سفرها را بزن و فهرست را تازه کن. در حالت آفلاین فقط نسخهٔ گوشی در دسترس است.",14);
+    btn("تازه‌سازی",this::load);
+    if(items.isEmpty())text("سفری در دسترس نیست.",16);
+    for(Trip t:items.values())btn(t.name+"\n"+t.label()+(t.local!=null&&t.data!=null?" · روی گوشی هم هست":"")+(t.dirty?" · در صف":""),()->view(t));
+   });
+  });
+ }
+ void view(Trip t){
+  int v=++epoch;reset(t.name,true);text("در حال دریافت مسیر…",15);
+  Store.io.execute(()->{
+   try{
+    JSONArray rows;
+    if(t.data==null||t.dirty)rows=db.route(t.local);
+    else if(t.manager)rows=request(t.data,"view").getJSONArray("stops");
+    else rows=read("post?id="+t.id);
+    boolean old=t.local!=null&&DatabaseUtils.longForQuery(db.getReadableDatabase(),"SELECT count(*) FROM events WHERE id=? AND note IS NULL",new String[]{t.local})>0;
+    runOnUiThread(()->{if(v==epoch&&!isFinishing())display(t,rows,old);});
+   }catch(Exception e){runOnUiThread(()->{if(v==epoch){fail("بارگیری ممکن نشد. اتصال را بررسی کن.");load();}});}
+  });
+ }
+ void photos(JSONObject s){
+  JSONArray a=s.optJSONArray("photos");if(a==null)return;
+  for(int i=0;i<a.length();i++){
+   String data=a.optString(i);
+   if(data.startsWith("data:image/"))try{
+    byte[] bytes=android.util.Base64.decode(data.substring(data.indexOf(',')+1),0);
+    BitmapFactory.Options o=new BitmapFactory.Options();o.inSampleSize=4;
+    ImageView photo=new ImageView(this);photo.setImageBitmap(BitmapFactory.decodeByteArray(bytes,0,bytes.length,o));put(photo,156);
+   }catch(Exception ignored){}
+  }
+ }
+ void display(Trip t,JSONArray rows,boolean old){
+  reset(t.name,true);text(t.label()+" · "+rows.length()+" توقف",15);
+  RouteMap map=new RouteMap(this);put(map,265);
+  try{map.display(rows,old);}catch(Exception e){fail("نقشه در دسترس نیست");}
+  if(t.visible&&t.data!=null)btn("کپی لینک عمومی",()->{
+   getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("پرسه","https://parseh-journal.pages.dev/?post="+t.id));fail("لینک کپی شد");
+  });
+  if(t.local!=null&&Recorder.live!=null&&t.local.equals(Recorder.live.id))text("برای مدیریت این سفر، ضبط را تمام کن.",14);
+  else if(t.dirty&&t.data!=null)text("ابتدا همگام‌سازی را کامل کن.",14);
+  else{
+   if(t.manager)btn(t.visible?"تبدیل به خصوصی":"عمومی کردن سفر",()->confirm(t,t.visible?"private":"public"));
+   if(t.manager||t.local!=null)btn(t.manager?"حذف سفر از حساب و این گوشی":"حذف فقط از گوشی",()->confirm(t,"delete")).setTextColor(red);
+  }
+  int n=0;
+  for(int i=0;i<rows.length();i++){
+   JSONObject s=rows.optJSONObject(i);if(s==null)continue;
+   JSONArray spots=s.optJSONArray("spots");
+   if(spots!=null)for(int j=0;j<spots.length();j++){
+    JSONObject m=spots.optJSONObject(j);text((++n)+" · "+m.optString("title")+"\n"+m.optString("notes"),15);photos(m);
+   }
+   text(s.optString("time")+"  "+s.optString("title"),18).setTypeface(Typeface.DEFAULT_BOLD);
+   if(!s.optString("notes").isEmpty())text(s.optString("notes"),15);photos(s);
+  }
+ }
+ void confirm(Trip t,String action){
+  String message=action.equals("public")?"همه می‌توانند مسیر دقیق، عکس‌ها، یادداشت‌ها و محل پخش موسیقی را ببینند. منتشر شود؟":
+    action.equals("private")?"دسترسی عمومی قطع شود؟ فایل‌هایی که دیگران گرفته‌اند باقی می‌مانند.":
+    t.manager?"این سفر و پیش‌نویس آن از حساب و این گوشی حذف شوند؟ این کار برگشت‌پذیر نیست.":"فقط نسخهٔ محلی و تغییرات ارسال‌نشده حذف شوند؟";
+  new AlertDialog.Builder(this).setTitle(t.name).setMessage(message).setNegativeButton("لغو",null).setPositiveButton("تأیید",(dialog,which)->{
+   if(busy)return;busy=true;
+   Store.io.execute(()->{
+    boolean ok=false;
+    try{
+     if(t.manager&&!request(t.data,action).optBoolean("ok"))throw new IOException();
+     if(action.equals("delete")&&t.local!=null){
+      SQLiteDatabase sql=db.getWritableDatabase();sql.beginTransaction();
+      try{String[] arg={t.local};sql.delete("events","id=?",arg);sql.delete("trips","id=?",arg);sql.setTransactionSuccessful();}finally{sql.endTransaction();}
+      if(db.prefs.getString("last","").equals(t.local))db.prefs.edit().remove("last").commit();
+     }
+     ok=true;
+    }catch(Exception ignored){}
+    boolean done=ok;runOnUiThread(()->{busy=false;if(!isFinishing()){fail(done?"انجام شد":"تغییر تأیید نشد. فهرست را بررسی کن.");load();}});
+   });
+  }).show();
+ }
+}

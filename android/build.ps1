@@ -8,9 +8,11 @@ $src=$PSScriptRoot
 $work=New-Item -ItemType Directory -Path "$env:TEMP\$([guid]::NewGuid())"
 Push-Location $work
 try {
-New-Item -ItemType Directory classes,gen | Out-Null
+New-Item -ItemType Directory classes,gen,assets | Out-Null
+Copy-Item "$src/assets/map.html","$src/../docs/streets.js","$src/../docs/vendor/leaflet.js","$src/../docs/vendor/leaflet.css","$src/../docs/vendor/leaflet-license.txt" assets
+Copy-Item "$src/../docs/vendor/vazirmatn-arabic-wght-normal.woff2" assets/font.woff2
 & "$bt\aapt2.exe" compile --dir "$src\res" -o res.zip
-& "$bt\aapt2.exe" link -o base.apk -I $jar --manifest "$src\AndroidManifest.xml" --java gen res.zip
+& "$bt\aapt2.exe" link -A assets -o base.apk -I $jar --manifest "$src\AndroidManifest.xml" --java gen res.zip
 $files=(Get-ChildItem "$src\*.java","gen\dev\pages\parsehjournal\*.java").FullName
 javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$jar;$bt\core-lambda-stubs.jar" -d classes $files
 jar cf code.jar -C classes .

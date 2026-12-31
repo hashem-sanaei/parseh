@@ -1,0 +1,132 @@
+<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+@font-face{font-family:V;src:url(font.woff2)}
+*{box-sizing:border-box}body{margin:0;color:#163d37;background:#faf7ef;font:15px V,Tahoma,sans-serif}#map{position:absolute;inset:0;background:#eae6d9;direction:ltr}
+#legend{display:none}body.demo{padding:20px;display:grid;min-height:100dvh;place-items:center}
+.demo main{position:relative;display:grid;grid-template-columns:340px 1fr;width:min(1120px,100%);border-radius:26px;overflow:hidden;box-shadow:0 8px 42px #2235311a;background:white}
+.demo #legend{display:block;padding:26px}.demo #map{position:relative;min-height:550px;height:100%}
+h1{font-size:25px;line-height:1.4;margin:12px 0}small{color:#45645e}p{line-height:1.9;font-size:14px}
+button{cursor:pointer;font:inherit;border:none;color:inherit}.song{background:#f4f5ef;border-radius:14px;display:flex;align-items:center;width:100%;text-align:left;padding:13px;gap:10px;margin:10px 0;direction:ltr}
+.song.selected{background:#113e37;color:white}.song span{flex:1}.song b,.song em{display:block;font:600 15px Arial}.song em{font-weight:400;font-size:12px;margin-top:6px}
+.song i,.tag{border-radius:50%;background:#bc4b30;color:white;font:700 14px Arial;display:grid;place-items:center;width:27px;height:27px;border:2px solid white}
+.tag{box-shadow:0 1px 5px #22353150;background:#145649}.tag.hot,.song.selected i{background:#bd482a}.leaflet-popup-content{font:14px V,Arial;direction:rtl;text-align:center}
+.raw{background:#fbe8db;color:#70351e;border-radius:12px;padding:9px;width:100%}
+.leaflet-control-attribution{font-size:10px}.leaflet-control-attribution a{color:#24504b}
+#center{position:absolute;top:10px;right:10px;z-index:600;background:#fff;border-radius:10px;padding:7px 11px;box-shadow:0 1px 6px #20353240}
+@media(max-width:730px){body.demo{padding:0}.demo main{display:flex;flex-direction:column-reverse;border-radius:0}.demo #map{min-height:340px;height:45vh}.demo #legend{padding:16px}}
+</style><body><main><section id="legend"></section><div id="map"></div></main>
+<script src="leaflet.js"></script><script src="streets.js"></script>
+<script>
+const sampleData=null;
+const map=L.map("map",{maxZoom:21,zoomControl:false,attributionControl:true}).setView([35.716,51.41],14);
+map.attributionControl.setPrefix(false);map.attributionControl.addAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · OpenFreeMap')
+const overlay=L.layerGroup().addTo(map)
+let last,active=-1,showRaw=false
+function draw(data,fit=true){
+ last=data;overlay.clearLayers()
+ const {points,songs}=data
+ if(!points.length){map.setView([35.716,51.41],14);return}
+ const med=i=>points.map(p=>p[i]).sort((a,b)=>a-b)[Math.floor(points.length/2)]
+ const middle=[med(0),med(1)]
+ if(sampleData){
+  L.circle(middle,{radius:Math.max(...points.map(p=>map.distance(middle,p))),color:"#226b57",weight:1,dashArray:"5 5",fillOpacity:.13}).addTo(overlay)
+  L.circleMarker(middle,{radius:6,color:"white",fillColor:"#145649",fillOpacity:1}).bindPopup("مرکز تقریبی توقف").addTo(overlay)
+ }
+ const stationary=!sampleData&&points.length>1&&data.legacy&&points.every(p=>map.distance(middle,p)<32)
+ if(stationary){
+  L.circle(middle,{radius:Math.max(6,...points.map(p=>map.distance(middle,p))),color:"#236d5b",fillOpacity:.15,dashArray:"4 6"}).addTo(overlay).bindPopup("محدودهٔ کوچک؛ احتمال خطای موقعیت")
+ }
+ if((!sampleData&&!stationary)||showRaw){
+  let path=[]
+  function segment(){if(path.length>1)L.polyline(path,{color:sampleData?"#ad5b3e":"#116559",weight:sampleData?2:5,dashArray:sampleData?"5 6":null}).addTo(overlay)}
+  for(const p of points){if(p[2]){segment();path=[]}path.push(p.slice(0,2));if(sampleData)L.circleMarker(p,{radius:4,color:"#ac4b29",weight:2,fillOpacity:.3}).addTo(overlay)}
+  segment()
+ }
+ if(!sampleData)L.circleMarker(stationary?middle:points[points.length-1],{radius:8,color:"white",fillColor:"#bf492b",fillOpacity:1}).addTo(overlay)
+ if(fit){map.invalidateSize();map.fitBounds(L.latLngBounds(points),{animate:false,maxZoom:sampleData||stationary?18:17,padding:[32,32]})}
+ songs.forEach(([time,title,lat,lng],i)=>{
+  let point=[lat,lng]
+  if(!sampleData&&songs.length>1&&songs.length<=12&&(stationary||points.length===1)){
+   const angle=i*2*Math.PI/songs.length
+   point=map.layerPointToLatLng(map.latLngToLayerPoint(middle).add([Math.cos(angle)*52,Math.sin(angle)*52]))
+   L.polyline([[lat,lng],point],{color:"#23544b",weight:1.4}).addTo(overlay)
+  }
+  if(sampleData&&map.getZoom()<20){
+   const offset=[[43,-51],[-48,-32],[40,42]][i]
+   point=map.layerPointToLatLng(map.latLngToLayerPoint([lat,lng]).add(offset))
+   L.polyline([[lat,lng],point],{color:"#23544b",weight:1.5}).addTo(overlay)
+   L.circleMarker([lat,lng],{radius:4,color:"white",weight:1,fillColor:"#b63b21",fillOpacity:1}).addTo(overlay)
+  }
+  const marker=L.marker(point,{zIndexOffset:i===active?500:0,icon:L.divIcon({className:"",iconSize:[27,27],html:'<div class="tag '+(i===active?'hot':'')+'">'+(i+1)+'</div>'})}).addTo(overlay)
+  const popup=document.createElement("div");popup.textContent=time+" · "+title;marker.bindPopup(popup)
+  if(sampleData)marker.on("click",()=>choose(i))
+  if(i===active)marker.openPopup()
+ })
+}
+function choose(i){
+ active=i
+ document.querySelectorAll(".song").forEach((b,n)=>b.classList.toggle("selected",n===i))
+ document.getElementById("detail").textContent=["نقطهٔ اول، مرجع مقایسهٔ GPS است.","حدود ۷ متر غرب نقطهٔ اول در دادهٔ خام.","حدود ۹ متر جنوب‌شرق نقطهٔ اول در دادهٔ خام."][i]+" این اختلاف به معنی حرکت تو نیست."
+ draw(last,false)
+}
+const layer = L.gridLayer({ keepBuffer: 2 });
+const cache = new Map();
+layer.createTile = function ({ x, y, z }, done) {
+  const f = 2 ** (z - 14),
+    tx = Math.floor(x / f),
+    ty = Math.floor(y / f),
+    id = tx + "-" + ty;
+  if (f < 1 || !streets[id]) {
+    if(sampleData){const empty=document.createElement("canvas");requestAnimationFrame(()=>done(null,empty));return empty;}
+    const im = new Image();
+    im.onload = () => done(null, im);
+    im.onerror=()=>{im.onerror=null;im.src="data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><text x="24" y="130" fill="#634336">نقشهٔ آنلاین در دسترس نیست</text></svg>');done(null,im)};
+    im.src = "https://tile.openstreetmap.org/" + z + "/" + x + "/" + y + ".png";
+    return im;
+  }
+  const tile = document.createElement("canvas"),
+    ctx = tile.getContext("2d");
+  tile.width = tile.height = 512;
+  ctx.fillStyle = "#ece8dc";
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.translate((tx * f - x) * 512, (ty * f - y) * 512);
+  ctx.scale(f / 2, f / 2);
+  if (!cache.has(id))
+    cache.set(
+      id,
+      streets[id].map((s) => new Path2D(s)),
+    );
+  const paths = cache.get(id);
+  ctx.fillStyle = "#c4d6bb";
+  ctx.fill(paths[0]);
+  ctx.fillStyle = "#b8dada";
+  ctx.fill(paths[1]);
+  ctx.lineJoin = ctx.lineCap = "round";
+  for (let i = 2; i <= 5; i++) {
+    ctx.lineWidth = [0, 0, 4, 7, 10, 13][i] / Math.sqrt(f);
+    ctx.strokeStyle = i === 5 ? "#fff9e9" : "#fffef9";
+    ctx.stroke(paths[i]);
+  }
+  requestAnimationFrame(() => done(null, tile));
+  return tile;
+};
+layer.addTo(map);
+
+
+if(!sampleData)map.on("zoomend",()=>{if(last&&last.points.length)requestAnimationFrame(()=>draw(last,false))})
+const home=document.createElement('button');home.id="center";home.textContent="نمای کلی";home.onclick=()=>{if(last)draw(last,true)};map.getContainer().append(home);L.DomEvent.disableClickPropagation(home)
+if(sampleData){
+ document.body.className="demo"
+ L.control.zoom().addTo(map)
+ sampleData.songs.forEach(([time,title],i)=>{
+ const b=document.createElement("button");b.className="song"
+ const [name,artist]=title.slice(2).split(" · ")
+ b.innerHTML='<i>'+(i+1)+'</i><span><b></b><em></em></span>'+time
+ b.querySelector("b").textContent=name;b.querySelector("em").textContent=artist;b.onclick=()=>choose(i);document.getElementById("songs").append(b)
+ })
+ document.getElementById("raw").onclick=e=>{showRaw=!showRaw;e.target.textContent=showRaw?"پنهان کردن نقاط خام":"نمایش ۷ نقطهٔ خام GPS";draw(last,false)}
+ draw(sampleData);map.on("zoomend",()=>draw(sampleData,false))
+ document.getElementById("detail").textContent="روی نام هر آهنگ بزن تا نقطهٔ ثبت آن را ببینی."
+}
+</script></body></html>

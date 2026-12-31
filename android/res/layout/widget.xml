@@ -1,0 +1,6 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#103c36" android:padding="10dp" android:orientation="vertical" android:layoutDirection="rtl">
+<TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:text="پرسه · توقف در مسیر" android:textStyle="bold" android:gravity="center" android:textColor="#ffffff" android:textSize="15sp"/>
+<LinearLayout android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="44dp">
+<Button android:id="@+id/photo" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:text="عکس" android:background="#ffe1cf" android:textColor="#103c36"/>
+<Button android:id="@+id/note" android:layout_marginStart="6dp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:text="یادداشت" android:background="#d8ede2" android:textColor="#103c36"/>
+</LinearLayout></LinearLayout>

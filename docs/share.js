@@ -216,6 +216,12 @@ $("#csv").onclick=()=>{
    if(!response.ok)throw Error()
    const result=await response.json()
    if(!dialog.open)return
+   $("#phoneManage").hidden=!result.connected
+   $("#phoneManage").textContent=result.manager?"قطع مدیریت سفرها":"فعال کردن مدیریت سفرها"
+   $("#phoneManage").onclick=()=>{
+    if(result.manager)device("disable")
+    else if(confirm("گوشی متصل اجازهٔ دیدن، عمومی کردن و حذف همهٔ سفرها را داشته باشد؟"))device("enable")
+   }
    field.value=result.code||""
    $("#phoneCopy").hidden=!result.code
    state.textContent=result.code?"کد یک‌بارمصرف آماده است.":result.connected?"گوشی متصل است.":"گوشی متصل نیست."
@@ -233,4 +239,52 @@ $("#csv").onclick=()=>{
   try{await navigator.clipboard.writeText(field.value);state.textContent="کد کپی شد."}
   catch{state.textContent=document.execCommand("copy")?"کپی شد.":"کد را انتخاب و کپی کن."}
  }
+})()
+;(()=>{
+ const dialog=$("#library"),list=$("#allTrips")
+ async function request(data){
+  const response=await fetch(API+"/api/trips",{method:"POST",headers:{...authHeaders(),"Content-Type":"application/json"},body:JSON.stringify(data)})
+  if(!response.ok)throw Error()
+  return response.json()
+ }
+ async function open(){
+  if(!owner)return
+  if(!dialog.open)dialog.showModal()
+  list.textContent="در حال دریافت…"
+  try{
+   const {items}=await request({action:"list"})
+   list.textContent=items.length?"":"هنوز سفری نداری."
+   for(const item of items){
+    const box=document.createElement("section")
+    const title=document.createElement("h3")
+    title.textContent=item.name+" · "+(item.visible?"عمومی":"خصوصی")
+    box.append(title)
+    function add(text,action){
+     const b=document.createElement("button");b.textContent=text;box.append(b)
+     b.onclick=async()=>{
+      if(editing||pendingDrafts.size)return alert("ابتدا ویرایش و ذخیرهٔ مسیر را تمام کن.")
+      if(action==="view"){
+       if(item.visible)location.search="?post="+item.id
+       else{
+        await refreshDrafts();dialog.close()
+        $("#posts").value="parseh:draft:"+item.id
+        $("#posts").dispatchEvent(new Event("change"))
+       }
+       return
+      }
+      const warning=action==="delete"?"این سفر و پیش‌نویس آن از سرور حذف شوند؟ نسخهٔ روی گوشی جداست.":action==="public"?"مسیر، عکس‌ها و محل آهنگ‌ها برای همه منتشر شوند؟":"لینک عمومی از دسترس خارج شود؟ نسخه‌های قبلاً دانلودشده باقی می‌مانند."
+      if(!confirm(item.name+"\n"+warning))return
+      dialog.inert=true
+      try{await request({...item,action,confirm:true});location.search="?refresh="+Date.now()}
+      catch{alert("تغییر انجام نشد. فهرست را تازه کن.")}
+      finally{dialog.inert=false}
+     }
+    }
+    add("مشاهده","view");add(item.visible?"خصوصی کن":"عمومی کن",item.visible?"private":"public");add("حذف","delete")
+    list.append(box)
+   }
+  }catch{list.textContent="دریافت سفرها ممکن نشد. دوباره وارد تلگرام شو."}
+ }
+ $("#libraryOpen").onclick=open
+ $("#closeTrips").onclick=()=>dialog.close()
 })()
