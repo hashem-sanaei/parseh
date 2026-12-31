@@ -117,15 +117,7 @@ function parse(text) {
 }
 function save() {
   if (!owner) return; dirty=true;
-  try {
-    localStorage.setItem(key, JSON.stringify(stops));
-    try { localStorage.setItem("parseh:name:"+postId,postName) } catch {}
-    if (failed) $("#notice").hidden = true;
-    failed = false;
-  } catch {
-    failed = true;
-    notify("ذخیره نشد. فضای مرورگر کافی نیست. فایل JSON را دانلود کنید.", true);
-  }
+  queueDraft(postId,postName,stops)
 }
 const map = L.map("map", {
   zoomControl: false,
@@ -1015,7 +1007,7 @@ function commit(i) {
 }
 $("#edit").onclick = () => {
   if (!owner || drawing) return;
-  if(!editing&&!dirty&&localStorage.getItem(key)){
+  if(!editing&&!dirty&&(remoteDrafts.has(postId)||pendingDrafts.has(postId))){
     if(confirm("برای این پست پیش‌نویس داری. همان را باز کنی؟")){
       $("#posts").value=key
       if($("#posts").value===key)$("#posts").dispatchEvent(new Event("change"))
@@ -1556,7 +1548,8 @@ async function streetPath(i, b) {
     b.disabled = false;
   }
 }
-const API = "https://parseh-journal.fireball-postbot.workers.dev";
+const PUBLIC_URL="https://parseh-journal.pages.dev"
+const API=location.hostname.endsWith(".workers.dev")?location.origin:PUBLIC_URL
 const authHeaders = () => ({
   "X-Telegram-Init-Data": window.Telegram?.WebApp?.initData || "",
 });
@@ -1631,65 +1624,23 @@ async function start() {
     if(!postId){state.textContent="ارتباط با مسیرها قطع است";return}
     if (owner) {
       $("#people").hidden=$("#edit").hidden = $("#create").hidden = false;
-      listLocalDrafts()
+      await loadDrafts()
     }
   } catch {
     state.textContent="اتصال ناموفق؛ دوباره بارگذاری کن"
   }
 }
-function listLocalDrafts(){
-  if(!owner)return
-  const select=$("#posts")
-  select.querySelector("optgroup")?.remove()
-  for(const opt of Array.from(select.options))if(opt.dataset.unsaved)opt.remove()
-  const group=document.createElement("optgroup")
-  group.label="پیش‌نویس‌های این دستگاه"
-  let latest={}
-  try {latest=JSON.parse(localStorage.getItem("parseh:new"))||{}}catch{}
-  for(const k of Object.keys(localStorage)){
-    if(!/^parseh:draft:(tehran|[a-f0-9-]{36})$/.test(k))continue
-    const id=k.slice("parseh:draft:".length)
-    try{
-      const items=parse(localStorage.getItem(k))
-      const title=localStorage.getItem("parseh:name:"+id)||(latest.id===id&&latest.name)||Array.from(select.options).find(o=>o.value===id)?.text||items[0].title
-      const opt=new Option("پیش‌نویس · "+title+" · "+fa(items.length)+" توقف",k)
-      opt.dataset.title=title
-      group.append(opt)
-    }catch{}
-  }
-  if(group.children.length){
-    select.append(group)
-    if(dirty&&group.querySelector("option[value='"+key+"']"))select.value=key
-    if(!dirty)notify(fa(group.children.length)+" پیش‌نویس در فهرست مسیرها موجود است.")
-  }
-}
-$("#posts").onchange = e=>{
-  const selected=e.target.value
-  if(!selected.startsWith("parseh:draft:")){
-    location.search="?post="+encodeURIComponent(selected)
-    return
-  }
-  if(!owner)return
-  try{
-    const items=parse(localStorage.getItem(selected))
-    key=selected
-    postId=key.slice("parseh:draft:".length)
-    postName=e.target.selectedOptions[0].dataset.title
-    dirty=editing=true
-    stops=items
-    render(0)
-  }catch{notify("باز کردن پیش‌نویس ممکن نشد.")}
-}
 $("#create").onclick = () => {
   if (!owner) return;
   const title = prompt("عنوان پست جدید");
   if (!title?.trim()) return;
+  activeRevision=null;
   postId = crypto.randomUUID();
   postName = title.trim().slice(0, 65);
-  localStorage.setItem(
+  try{localStorage.setItem(
     "parseh:new",
     JSON.stringify({ id: postId, name: postName }),
-  );
+  )}catch{}
   key = draftKey();
   const point = map.getCenter();
   stops = [
@@ -1703,7 +1654,7 @@ $("#create").onclick = () => {
       photos: [],
     },
   ];
-  const option=new Option(postName,postId)
+  const option=new Option(postName,key)
   option.dataset.unsaved="true"
   $("#posts").insertBefore(option,$("#posts optgroup"));
   $("#posts").value = postId;
@@ -2051,4 +2002,5 @@ $("#pathTab").onclick = () => {
   drawing.mode = "path";
   previewPath();
 };
+installDraftSelector();
 start();

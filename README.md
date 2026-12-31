@@ -1,8 +1,8 @@
 # پرسه
 
-[Open the journal](https://hashem-sanaei.github.io/parseh/)
+[Open the journal](https://parseh-journal.pages.dev/)
 
-GitHub Pages serves the contents of docs from main. The public reader uses Leaflet and Vazirmatn. The Tehran sample ships with the site. New posts and published changes live in a separate Cloudflare Workers KV namespace. Browser drafts are local. Public mode needs no Telegram login.
+GitHub Pages serves the contents of docs from main. The public reader uses Leaflet and Vazirmatn. The Tehran sample ships with the site. New posts and published changes live in a separate Cloudflare Workers KV namespace. Owner drafts sync privately on Cloudflare. Public mode needs no Telegram login.
 
 The Worker in worker.mjs takes POST requests with Telegram Mini App signed launch data. It verifies the Telegram production signature, bot identity, account ID and one-hour validity before granting access. Configure POSTS (KV), BOT_ID and OWNER_ID (Worker secrets). No bot token is required. Deploy changes to the Worker separately. Configure the GitHub Pages origin in the CORS headers if migrating. Use the Pages URL in BotFather.
 
@@ -10,7 +10,7 @@ The sample uses illustrative times and an approximate home point. Lines 7 and 6 
 
 Map extracts, transit routes and stations are derived from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), via Overpass and [OpenFreeMap](https://openfreemap.org/) / [OpenMapTiles](https://openmaptiles.org/), under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). Routing uses [OSRM](https://routing.openstreetmap.de/). Transit is a snapshot, not a timetable. See docs/vendor for library licenses.
 
-The Worker also serves the public GitHub docs files for mobile testing at [the alternate address](https://parseh-journal.fireball-postbot.workers.dev/). Both origins share published posts. Drafts stay specific to the origin and device. Run the local verification tests with Node 22 and the command `node --test worker.test.mjs`.
+The public Pages endpoint uses the APP service binding to the Worker. The Worker serves the bundled docs and keeps public posts in KV. Private drafts use the owner-authenticated /api/drafts endpoint and transactional SQLite storage in the AUDIENCE Durable Object. Changes wait locally until the server acknowledges them. Concurrent edits fork a separate draft. Run the tests with Node 22.20+ using node --test worker.test.mjs.
 
 ## Along the way
 

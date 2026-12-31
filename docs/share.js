@@ -1,7 +1,7 @@
 "use strict"
 const panel=$("#sharePanel"),preview=$("#posterPreview"),cover=$("#posterCover"),size=$("#posterSize"),heading=$("#posterTitle"),statusText=$("#shareStatus")
 let choices=[],draftMode=false,publishing=false,imageFile=null,renderNumber=0
-const postLink=()=>API+"/?post="+encodeURIComponent(postId)
+const postLink=()=>PUBLIC_URL+"/?post="+encodeURIComponent(postId)
 const titleText=()=>heading.value.trim()||postName
 function drawCode(ctx,url,x,y){
  const code=qrcode(0,"M")
@@ -143,14 +143,15 @@ $("#publishNow").onclick=async()=>{
  if(!confirm("این پست و پوستر برای همه منتشر شوند؟"))return
  panel.inert=true;statusText.textContent="در حال انتشار…"
  try{
+ await flushDraft(postId)
  const poster=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(imageFile)})
- const res=await fetch(API+"/api/publish",{method:"POST",headers:{...authHeaders(),"Content-Type":"application/json"},body:JSON.stringify({id:postId,name,stops,poster,height:Number(size.value),cover:Number(cover.value)})})
+ const res=await fetch(API+"/api/publish",{method:"POST",headers:{...authHeaders(),"Content-Type":"application/json"},body:JSON.stringify({id:postId,draftRevision:remoteDrafts.get(postId)?.revision,name,stops,poster,height:Number(size.value),cover:Number(cover.value)})})
  if(res.status===403)return statusText.textContent="برنامه را دوباره از تلگرام باز کن."
  if(res.status===413)return statusText.textContent="حجم پست زیاد است. تعداد یا حجم عکس‌ها را کم کن."
  if(!res.ok||!(await res.json()).ok)throw Error()
  publicPost={id:postId,name,height:Number(size.value),cover:Number(cover.value)}
  postName=name;dirty=false;editing=false
- try{localStorage.removeItem(key)}catch{}
+ finishDraft(postId)
  history.replaceState(null,"","?post="+postId)
  document.title=name+" | پرسه"
  const select=$("#posts")

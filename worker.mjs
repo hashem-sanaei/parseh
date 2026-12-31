@@ -124,7 +124,7 @@ export default {
         }
         return json({method:"sendMessage",chat_id:msg.chat.id,
           text:"سلام، به پرسه خوش اومدی 🌿\nاز روی نقشه با من هم‌قدم شو. با هر اسکرول، عکس‌ها و قصه‌های مسیر رو می‌بینی.\n\nبرای شروع روی «باز کردن پرسه» بزن.\n\nبا استارت یا ورود به مینی‌اپ، نام، شناسه، نام کاربری و زمان ورودت برای صاحب پرسه ثبت می‌شه.",
-          reply_markup:{inline_keyboard:[[{text:"باز کردن پرسه",web_app:{url:"https://parseh-journal.fireball-postbot.workers.dev/?v=7"}}]]}})
+          reply_markup:{inline_keyboard:[[{text:"باز کردن پرسه",web_app:{url:"https://parseh-journal.pages.dev/?v=9"}}]]}})
       }
       const auth=await verified(req.headers.get("X-Telegram-Init-Data"),env.BOT_ID)
       if(!auth)return json({owner:false},403)
@@ -134,6 +134,20 @@ export default {
         return json({owner:isOwner})
       }
       if(!isOwner)return json({owner:false},403)
+      if(path==="/api/drafts"){
+        if(Number(req.headers.get("content-length"))>12582912)return json({},413)
+        const data=await req.json().catch(()=>null)
+        if(!data||!["list","get","save"].includes(data.action))return json({},400)
+        if(data.action!=="list"&&!valid(data.id))return json({},400)
+        if(data.action==="save"){
+          if(!valid(data.op)||data.op==="tehran"||typeof data.name!=="string"||
+             !data.name.trim()||data.name.length>65||!Array.isArray(data.stops)||
+             !data.stops.length||data.stops.length>500||
+             !data.stops.every(s=>s&&typeof s.title==="string"&&okay({...s,title:s.title.trim()||"…"})))return json({},400)
+          if(new TextEncoder().encode(JSON.stringify(data)).length>12000000)return json({},413)
+        }
+        return audience({...data,type:"draft"})
+      }
       if(path==="/api/people"){
         const result=await audience({type:"list"})
         return json({people:await result.json(),connected:!!env.HOOK_SECRET})
@@ -170,6 +184,8 @@ export default {
         "index",
         JSON.stringify([entry, ...posts.filter((p) => p.id !== body.id)]),
       );
+      if(body.draftRevision&&env.AUDIENCE)
+        await audience({type:"draft",action:"published",id:body.id,base:body.draftRevision}).catch(()=>null)
       return json({ ok: true });
     }
     if (!["GET", "HEAD"].includes(req.method)) return json({}, 405);
@@ -223,8 +239,8 @@ export default {
       const entry=posts.find(item=>item.id===id)||(id==="tehran"?{id,name:"یک روز در تهران",date:0}:null)
       if(!entry)return new Response("این پست پیدا نشد.",{status:404,headers:{"Content-Type":"text/plain;charset=utf-8"}})
       const text=entry.name.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")
-      const link=url.origin+"/?post="+id
-      const pic=url.origin+(entry.height?"/api/preview.jpg?post="+id+"&amp;v="+entry.date:"/poster.jpg")
+      const link="https://parseh-journal.pages.dev"+"/?post="+id
+      const pic="https://parseh-journal.pages.dev"+(entry.height?"/api/preview.jpg?post="+id+"&amp;v="+entry.date:"/poster.jpg")
       const tags='<title>'+text+' | پرسه</title><meta property="og:type" content="article"><meta property="og:site_name" content="پرسه"><meta property="og:url" content="'+link+'"><meta property="og:title" content="'+text+'"><meta property="og:description" content="مسیر، عکس‌ها و یادداشت‌ها را روی نقشه ببین."><meta property="og:image" content="'+pic+'"><meta property="og:image:width" content="1080"><meta property="og:image:height" content="'+(entry.height||1350)+'"><meta name="twitter:card" content="summary_large_image">'
       return new Response((await result.text()).replace(/<title>.*?<\/title>/,()=>tags),{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}})
     }
@@ -242,15 +258,48 @@ export default {
 // One row per Telegram account. Never persist the signed payload or message text.
 export class Audience {
  constructor(ctx){
+  this.storage=ctx.storage
   this.sql=ctx.storage.sql
+  this.sql.exec("CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY,name TEXT,revision TEXT,updated INTEGER,total INTEGER)")
+  this.sql.exec("CREATE TABLE IF NOT EXISTS parts(id TEXT,n INTEGER,content BLOB,PRIMARY KEY(id,n))")
   this.sql.exec("CREATE TABLE IF NOT EXISTS people(id TEXT PRIMARY KEY, name TEXT, username TEXT, started INTEGER, visited INTEGER)")
  }
  async fetch(req){
-  const {type,user,time}=await req.json()
+  const payload=await req.json()
+  if(payload.type==="draft")return this.draft(payload)
+  const {type,user,time}=payload
   if(type==="list")return json(this.sql.exec("SELECT * FROM people ORDER BY max(coalesce(started,0),coalesce(visited,0)) DESC").toArray())
   if(!['started','visited'].includes(type)||!Number.isSafeInteger(user?.id)||!Number.isSafeInteger(time))return json({},400)
   const name=[user.first_name,user.last_name].filter(Boolean).join(" ").slice(0,200)
   this.sql.exec("INSERT INTO people(id,name,username,"+type+") VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,username=excluded.username,"+type+"=max(coalesce("+type+",0),excluded."+type+")",String(user.id),name,String(user.username||'').slice(0,64),time)
   return json({ok:true})
+ }
+
+ draft({action,id,op,base,name,stops}){
+  const sql=(query,...args)=>this.sql.exec(query,...args).toArray()
+  if(action==="list")return json(sql("SELECT * FROM drafts ORDER BY updated DESC"))
+  const [prior]=sql("SELECT * FROM drafts WHERE id=?",id)
+  if(action==="get"){
+    if(!prior)return json({},404)
+    const decoder=new TextDecoder()
+    const content=sql("SELECT content FROM parts WHERE id=? ORDER BY n",id)
+      .map(row=>decoder.decode(row.content,{stream:true})).join("")+decoder.decode()
+    return json({...prior,stops:JSON.parse(content)})
+  }
+  if(prior&&prior.revision===op)return json(prior)
+  if((prior?.revision??null)!==(base??null))return json({conflict:true},409)
+  const updated=Date.now()
+  this.storage.transactionSync(()=>{
+    sql("DELETE FROM parts WHERE id=?",id)
+    if(action==="published"){
+      sql("DELETE FROM drafts WHERE id=?",id)
+      return
+    }
+    const bytes=new TextEncoder().encode(JSON.stringify(stops))
+    for(let n=0;n<bytes.length;n+=500000)
+      sql("INSERT INTO parts VALUES(?,?,?)",id,n,bytes.slice(n,n+500000).buffer)
+    sql("INSERT OR REPLACE INTO drafts VALUES(?,?,?,?,?)",id,name,op,updated,stops.length)
+  })
+  return json({id,name,revision:op,updated,total:stops?.length})
  }
 }

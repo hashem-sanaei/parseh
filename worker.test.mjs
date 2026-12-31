@@ -152,3 +152,29 @@ test("private messages receive a Mini App button and groups get no reply", async
  assert.match(reply.reply_markup.inline_keyboard[0][0].web_app.url,/^https:\/\/parseh-journal\./)
  assert.deepEqual(await sendMessage("group"),{ok:true})
 })
+import {DatabaseSync} from "node:sqlite"
+test("private cloud drafts roundtrip across chunks, protect conflicts and stay off public endpoints",async()=>{
+ const {Audience}=await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"))
+ const sql=new DatabaseSync(":memory:")
+ const obj=new Audience({storage:{transactionSync:cb=>cb(),sql:{exec:(q,...args)=>{const rows=sql.prepare(q).all(...args.map(a=>a instanceof ArrayBuffer?new Uint8Array(a):a));return {toArray:()=>rows}}}}})
+ const bindings={...env,AUDIENCE:{idFromName:x=>x,get:()=>({fetch:(url,opt)=>obj.fetch(new Request(url,opt))})}}
+ const call=async(data,id=123,path="drafts")=>worker.fetch(new Request("https://example.org/api/"+path,{method:"POST",headers:{"X-Telegram-Init-Data":id?await launch(id):""},body:JSON.stringify(data)}),bindings)
+ const id=crypto.randomUUID(),op=crypto.randomUUID(),stops=JSON.parse(readFileSync("docs/trip.json"))
+ stops[0].notes="سلام🌿".repeat(80000)
+ const data={action:"save",id,op,name:"Private",stops,base:null}
+ for(const action of ["list","get","save"]){
+  for(const uid of [0,456])assert.equal((await call({...data,action},uid)).status,403)
+ }
+ assert.equal((await call(data)).status,200)
+ assert.equal((await call(data)).status,200)
+ assert.equal((await (await call({action:"list"})).json())[0].revision,op)
+ assert.equal((await worker.fetch(new Request("https://example.org/api/post?id="+id),bindings)).status,404)
+ const loaded=await (await call({action:"get",id})).json()
+ assert.ok(loaded.stops[0].notes===stops[0].notes)
+ const next=crypto.randomUUID()
+ assert.equal((await call({...data,op:next})).status,409)
+ assert.equal((await call({...data,op:next,base:op})).status,200)
+ assert.equal((await call({...post,id,stops,draftRevision:next},123,"publish")).status,200)
+ assert.deepEqual(await (await call({action:"list"})).json(),[])
+ sql.close()
+})
