@@ -273,7 +273,7 @@ export default {
     const ext = file.split(".").at(-1);
     if (!Object.hasOwn(types, ext)) return json({}, 404);
     if(!Object.hasOwn(assets,file))return json({},404)
-    if(ext==="apk")return new Response(assets[file],{headers:{"Content-Type":types.apk,"Content-Disposition":"attachment; filename=Parseh.apk","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}})
+    if(ext==="apk")return new Response(assets[file],{headers:{"Content-Type":types.apk,"Content-Disposition":"attachment; filename="+file,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}})
     const result=new Response(assets[file])
     if(file==="index.html"&&url.searchParams.has("post")){
       const id=url.searchParams.get("post")

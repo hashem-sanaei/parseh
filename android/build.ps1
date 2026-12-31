@@ -15,7 +15,7 @@ $files=(Get-ChildItem "$src\*.java","gen\dev\pages\parsehjournal\*.java").FullNa
 javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$jar;$bt\core-lambda-stubs.jar" -d classes $files
 jar cf code.jar -C classes .
 java -cp "$bt\lib\d8.jar" com.android.tools.r8.D8 --lib $jar --min-api 26 --output . code.jar
-py -c "import zipfile;zipfile.ZipFile('base.apk','a').write('classes.dex')"
+py -c "import zipfile;zipfile.ZipFile('base.apk','a').write('classes.dex',compress_type=zipfile.ZIP_DEFLATED)"
 & "$bt\zipalign.exe" -f -p 4 base.apk aligned.apk
 $vault="$env:LOCALAPPDATA\ParsehSigning"
 New-Item -Force -ItemType Directory $vault | Out-Null
@@ -28,8 +28,8 @@ if(!(Test-Path "$vault\release.p12")){
  keytool -genkeypair -storetype PKCS12 -keystore "$vault\release.p12" -alias parseh -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=Parseh' -storepass:env PARSEH_PASS
 }
 $out="$work\Parseh.apk"
-java -jar "$bt\lib\apksigner.jar" sign --ks "$vault\release.p12" --ks-pass env:PARSEH_PASS --out $out aligned.apk
-java -jar "$bt\lib\apksigner.jar" verify --verbose $out
+java -jar "$bt\lib\apksigner.jar" sign --min-sdk-version 23 --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --ks "$vault\release.p12" --ks-pass env:PARSEH_PASS --out $out aligned.apk
+java -jar "$bt\lib\apksigner.jar" verify --min-sdk-version 23 --verbose --print-certs $out
 & "$bt\aapt2.exe" dump badging $out | Select-Object -First 8
 
 Write-Output $out
