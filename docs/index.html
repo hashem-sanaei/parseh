@@ -4,10 +4,10 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   />
-  <title>یک روز در تهران | پرسه</title>
+  <link rel="manifest" href="record.json"><link rel="apple-touch-icon" href="record.png"><title>یک روز در تهران | پرسه</title>
   <link rel="stylesheet" href="vendor/leaflet.css" /><link
     rel="stylesheet"
-    href="style.css?v=panel9"
+    href="style.css?v=panel10"
   />
   <script async src="https://telegram.org/js/telegram-web-app.js"></script>
   <header>
@@ -36,8 +36,9 @@
   </header>
   <div id="accountBar">
     <span id="accountState" role="status">بررسی حساب…</span>
+    <button id="recordTrip" hidden>ضبط مسیر</button>
     <button id="people" hidden><i data-lucide="users"></i>مخاطبان</button>
-    <button id="reloadApp" title="دریافت آخرین نسخه">نسخه ۹ ↻</button>
+    <button id="reloadApp" title="دریافت آخرین نسخه">نسخه ۱۰ ↻</button>
   </div>
   <main>
     <section id="atlas" aria-label="نقشه سفر">
@@ -173,5 +174,5 @@
   <script src="streets.js"></script>
   <script src="trip.js"></script>
   <script src="transit.js"></script>
-  <script src="vendor/qrcode.js"></script><script src="drafts.js?v=panel9"></script><script src="journal.js?v=panel9"></script>
-<script src="share.js?v=panel9"></script></html>
+  <script src="vendor/qrcode.js"></script><script src="drafts.js?v=panel10"></script><script src="journal.js?v=panel10b"></script>
+<script src="share.js?v=panel10"></script><script src="record.js?v=10b"></script></html>

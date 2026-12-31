@@ -517,7 +517,7 @@ function storyCards(s, i) {
             icon("expand") +
             "</span></button>"
           : "") +
-        (spot.notes ? "<p>" + esc(spot.notes) + "</p>" : "") +
+        (spot.notes ? "<p>" + esc(spot.notes).replace(/https:\/\/(?:open\.spotify\.com\/track|spotify\.link)\/[A-Za-z0-9]+/g,link=>'<a href="'+link+'" target="_blank" rel="noopener noreferrer">باز کردن در Spotify ↗</a>') + "</p>" : "") +
         "</div></section>"
       );
     })
@@ -928,7 +928,7 @@ function render(i = index, initial = false) {
     stops.map((s, k) => storyCards(s, k) + card(s, k)).join("") +
     "<footer>" +
     (editing
-      ? "برای جابه‌جایی، نشان را روی نقشه بکشید. تغییرات روی همین دستگاه ذخیره می‌شوند."
+      ? "برای جابه‌جایی، نشان را روی نقشه بکشید. تغییرات در پیش‌نویس خصوصی ذخیره می‌شوند."
       : "پایان سفر · " + fa(stops.length) + " توقف") +
     "</footer>";
   lucide.createIcons();
@@ -1252,11 +1252,11 @@ function telegram() {
   if (tg.isVersionAtLeast("7.7")) tg.disableVerticalSwipes();
   if (tg.isVersionAtLeast("6.1")) {
     const sync = () => {
-      if (light.open || exchange.open || spotDialog.open || $("#audiencePanel").open || $("#sharePanel").open) tg.BackButton.show();
+      if ($("#recorder")?.open || light.open || exchange.open || spotDialog.open || $("#audiencePanel").open || $("#sharePanel").open) tg.BackButton.show();
       else tg.BackButton.hide();
     };
     tg.BackButton.onClick(() => {
-      if (light.open) light.close();
+      if ($("#recorder")?.open) $("#recorder").requestClose?.();else if (light.open) light.close();
       else if($("#audiencePanel").open)$("#audiencePanel").close();else if ($("#sharePanel").open) $("#sharePanel").close();else if (spotDialog.open) spotDialog.close();
       else exchange.close();
     });
@@ -1620,7 +1620,7 @@ async function start() {
     });
     owner = res.ok && (await res.json()).owner === true;
     state.textContent=!res.ok?"ورود تأیید نشد؛ از ربات دوباره باز کن":owner?"پنل من":"حالت مشاهده"
-    if(owner)$("#people").hidden=false
+    if(owner)$("#recordTrip").hidden=$("#people").hidden=false
     if(!postId){state.textContent="ارتباط با مسیرها قطع است";return}
     if (owner) {
       $("#people").hidden=$("#edit").hidden = $("#create").hidden = false;

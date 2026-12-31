@@ -6,7 +6,7 @@ def bundle(root):
     imports=[]
     fields=[]
     for i,path in enumerate(sorted((root/'docs').rglob('*'))):
-        if not path.is_file() or path.suffix not in {'.html','.css','.js','.json','.svg','.jpg','.woff2','.txt'}: continue
+        if not path.is_file() or path.suffix not in {'.html','.css','.js','.json','.svg','.jpg','.png','.woff2','.txt'}: continue
         name=f'asset{i}.bin'
         files[name]=(name,path.read_bytes(),'application/octet-stream')
         imports.append(f'import a{i} from "./{name}";')

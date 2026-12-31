@@ -227,7 +227,7 @@ export default {
     if (!/^(?:vendor\/|art\/)?[a-zA-Z0-9_.-]+$/.test(file))
       return json({}, 404);
     const types = {
-      jpg:"image/jpeg",html: "text/html",
+      png:"image/png",jpg:"image/jpeg",html: "text/html",
       css: "text/css",
       svg: "image/svg+xml",
       js: "text/javascript",
