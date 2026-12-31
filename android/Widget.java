@@ -14,7 +14,7 @@ public final class Widget extends AppWidgetProvider{
   AppWidgetManager m=AppWidgetManager.getInstance(c);if(m==null)return;
   RemoteViews v=new RemoteViews(c.getPackageName(),R.layout.widget);
   Recorder r=Recorder.live;
-  v.setTextViewText(R.id.status,r==null?"پرسه · باز کردن مسیر":r.offered?"اینجا مکث داشتی؛ ثبتش کنیم؟":r.fix==null?"پرسه · منتظر موقعیت":"پرسه · ضبط روشن");
+  v.setTextViewText(R.id.status,r==null?"پرسه · باز کردن مسیر":r.paused?"پرسه · ضبط در مکث":r.offered?"اینجا مکث داشتی؛ ثبتش کنیم؟":r.fix==null?"پرسه · منتظر موقعیت":"پرسه · ضبط روشن");
   v.setOnClickPendingIntent(R.id.status,PendingIntent.getActivity(c,11,new Intent(c,Main.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE));
   v.setOnClickPendingIntent(R.id.note,Memo.action(c,false));
   v.setOnClickPendingIntent(R.id.photo,Memo.action(c,true));

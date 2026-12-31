@@ -1,0 +1,57 @@
+:root{--paper:var(--sheet);--ink:var(--pine);--line:var(--edge)}
+header .brand span{background:var(--pine);color:#ff9b70;width:36px;height:36px}
+header .brand svg.lucide{width:24px;height:24px}
+header button,header select{min-height:44px}
+#readerBar{flex:none}
+#accountBar,#accountBar button,#create,body:not(:has(#recordTrip:not([hidden]))) #readerBar,.editing #readerBar,.editing #sharePost,.localView #sharePost{display:none}
+.editing #accountBar{display:flex;text-align:center;justify-content:center;min-height:24px}
+#recorder{border:0;inset:0;margin:auto;max-width:100%;width:min(100%,560px);max-height:none;height:100vh;height:var(--tg-viewport-stable-height,100dvh);padding:var(--top) 0 var(--bottom);border-radius:0;box-shadow:0 24px 80px #122f2933}
+#recorder::backdrop{background:#0d312dd1;backdrop-filter:blur(9px)}
+dialog.prefSheet{padding-bottom:calc(20px + var(--bottom));line-height:1.75}
+.prefSheet .danger{color:#a53220}
+.pickTabs,#filters{display:flex;gap:5px;background:#edf2ee;padding:4px;border-radius:16px;margin:14px 0}
+.pickTabs button,#filters button{flex:1;font-size:14px;font-weight:650}
+:is(.pickTabs,#filters) button[aria-pressed=true]{background:white;color:var(--pine);box-shadow:0 2px 5px #103e3612;border-radius:13px}
+.rmark,#allTrips section{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding-block:10px;border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
+.rmark button{color:#a53620;min-width:50px}
+#allTrips .tripOpen{flex:1;display:flex;align-items:flex-start;flex-direction:column;text-align:start;gap:1px;line-height:1.75;padding:6px 0}
+#allTrips details{min-width:52px;text-align:center}
+#allTrips summary{display:block;list-style:none;cursor:pointer;min-height:48px;line-height:48px;letter-spacing:2px;border-radius:14px;background:#eff4ee}
+#allTrips details button{display:block;width:100%;padding-inline:12px;font-size:14px}
+#allTrips summary::-webkit-details-marker{display:none}
+#rmusic summary{padding-block:14px;cursor:pointer}
+#rreset{margin-top:16px}
+#rreset:disabled{display:none}
+:where(#phonePanel,#audiencePanel,#sharePanel){background:var(--sheet);border-radius:22px}
+@media(max-width:600px){
+ header{height:62px;padding-inline:13px;gap:7px}
+ header #posts{flex:1;min-width:0;width:0;max-width:none;font-size:14px}
+ header button{min-width:44px;padding:6px}
+ header #sharePost span{display:none}
+ header #edit{font-size:0;gap:0;padding:0}
+ header #publish{padding-inline:10px}
+}
+@media(min-width:750px) and (min-height:650px){
+ #recorder{height:min(920px,94dvh);border-radius:28px}
+ #readerBar .studioNav{justify-content:center}
+ #readerBar button{max-width:170px}
+ .prefSheet{inset:0;margin:auto;border-radius:24px}
+}
+
+header #editName{display:block;flex:1;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin:0;padding:0;border:0;font-weight:750}
+.editing header #posts{display:none}
+.editing header #edit{margin:0}
+.editing header #publish{background:#f1f4ef;color:#10493a}
+body:has(main.sketching) :is(header,#accountBar){display:none}
+#recorder:focus,#recorder #fitTrip:focus:not(:focus-visible){outline:none}
+#recorder #fitTrip:focus-visible{outline-offset:2px}
+body:has(#recorder[open]) #readerBar{display:none}
+@media(max-width:600px){
+ .editing header #edit{font-size:14px;gap:5px;padding-inline:12px}
+ .editing header #edit svg{display:none}
+ .editing header .brand{display:none}
+}
+
+.studioStatus[data-error]{color:#a33220;font-weight:700;white-space:normal}
+#recorder .geoArea{min-height:146px}
+@media(max-width:355px){.editing header #edit{font-size:12px;padding-inline:6px}.editing header #publish{padding-inline:6px}}

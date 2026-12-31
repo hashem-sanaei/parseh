@@ -1280,27 +1280,5 @@ header:has(#sharePost) #edit{margin-right:0}
 #accountBar #people{background:#164338;color:white}
 #reloadApp{margin-inline-start:auto;background:transparent;border:none}
 @media(max-width:520px){header:has(#edit:not([hidden])) .brand{display:none}}
-#recorder{width:min(540px,100%);max-width:100%;max-height:96dvh;padding:0;background:#faf8f2;overscroll-behavior:contain}
-#recorder .rhead,#recorder .rline{display:flex;align-items:center;justify-content:space-between;gap:8px}
-#recorder .rhead{background:#103c36;color:white;padding:12px 18px}
-#recorder .rhead button{background:#ffffff19;color:white;border:0}
-#recorder .rmain{padding:13px 16px 20px;display:grid;gap:10px}
-#recorder .rline>*{flex:1;min-width:0}
-#recorder :is(input,select){width:100%;font-size:16px}
-#recorder button{font-size:14px;padding:8px}
-#recorder small{display:block;color:#425651;font-size:12px}
-#recorder summary{cursor:pointer;font-weight:bold}
-#recorder details{padding:10px 12px;border:1px solid #ccd7ce;border-radius:14px}
-#recorder details>*+*{margin-top:8px}
-#recorder .action{background:#125248;color:white;border:0}
-#recorder #gps{height:clamp(150px,28dvh,320px);background:#e2e8df}
-#recorder #rstats{display:flex;justify-content:space-around;text-align:center;background:#103c36;color:white;padding:10px;font-size:13px}
-#recorder #rstats b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
-#recorder #suggestion{padding:12px;background:#f9e0cf;color:#662a14;border-radius:12px}
-#recorder #rstate{font-size:14px;font-weight:bold}
-#recorder .rmark{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;overflow-wrap:anywhere}
-#recorder .rmark button{flex:none}
-#recorder #rstart.live{background:#a33629}
 @media(max-width:540px){#accountBar{gap:4px;padding-inline:5px}#accountBar button{padding-inline:6px}#accountBar #accountState{flex:1;font-size:11px}#people svg{display:none}#recorder{border-radius:16px}}
 @media(max-width:540px){#accountBar:has(#phoneOpen:not([hidden])){flex-wrap:wrap}#accountBar:has(#phoneOpen:not([hidden])) #accountState{order:5;flex-basis:100%;text-align:center}}
-#allTrips section{padding:10px 0;border-top:1px solid #ccc}#allTrips button{font-size:14px;margin:3px;padding-inline:10px}#allTrips button:last-child{color:#972616}

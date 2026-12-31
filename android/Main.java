@@ -14,58 +14,59 @@ import static android.Manifest.permission.*;
 
 public final class Main extends Activity{
  final int pine=0xff103c36,ink=0xff173f38,orange=0xffa53e23;
- Store store;LinearLayout body;TextView stats,state,cloud,playing;Button toggle,music,spot,connect;
- EditText name;RouteMap trace;ArrayList<double[]> points=new ArrayList<>();int mode=0;String[] modes={"walk","snapp","metro","bus"};
+ Store store;RouteMap trace;int mode=0;String[] modes={"walk","snapp","metro","bus"};
+ String tripName="";boolean wasLive=false;
  Handler h=new Handler(Looper.getMainLooper());
  int px(int dp){return Math.round(dp*getResources().getDisplayMetrics().density);}
- GradientDrawable bg(int c){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(px(16));return d;}
- <T extends View>T add(T v,int height){
-  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,height>0?px(height):-2);lp.topMargin=px(9);body.addView(v,lp);return v;
- }
- TextView text(String s,int size){
-  TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(ink);t.setGravity(Gravity.RIGHT);t.setTextDirection(View.TEXT_DIRECTION_RTL);return add(t,0);
- }
- Button button(String s,View.OnClickListener l){
-  Button b=new Button(this);b.setText(s);b.setOnClickListener(l);b.setTextSize(16);b.setBackground(bg(0xffdbece4));b.setTextColor(pine);return add(b,52);
- }
  void note(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  boolean enabled(){return Build.VERSION.SDK_INT<27?android.provider.Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners")!=null&&android.provider.Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners").contains(getPackageName()+"/"):getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(new ComponentName(this,Music.class));}
  public void onCreate(Bundle b){
   super.onCreate(b);store=Store.get(this);
-  ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(0xfff8f6ed);
-  body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-  body.setPadding(px(19),px(8),px(19),px(30));scroll.addView(body);setContentView(scroll);
-  scroll.setOnApplyWindowInsetsListener((v,i)->{
-   v.setPadding(0,i.getSystemWindowInsetTop(),0,i.getSystemWindowInsetBottom());return i;
-  });
-  getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-  text("پرسه  /  ضبط مسیر",25).setTypeface(Typeface.DEFAULT_BOLD);
-  state=text("",14);
-  button("سفرهای من  ·  خصوصی و عمومی",v->startActivity(new Intent(this,Trips.class)));
-  trace=add(new RouteMap(this),245);
-  stats=text("",19);stats.setGravity(Gravity.CENTER);stats.setTypeface(Typeface.DEFAULT_BOLD);
-  name=add(new EditText(this),50);name.setSingleLine();name.setHint("نام مسیر تازه");name.setTextColor(ink);name.setBackground(bg(Color.WHITE));name.setPadding(px(14),0,px(14),0);
+  FrameLayout root=new FrameLayout(this);root.setBackgroundColor(0xfffffefa);
+  trace=new RouteMap(this,true);root.addView(trace,new FrameLayout.LayoutParams(-1,-1));
+  root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
+  setContentView(root);
+  getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+  if(b!=null){tripName=b.getString("name","");mode=b.getInt("mode",0);}
   if(Recorder.live!=null)mode=Math.max(0,Arrays.asList(modes).indexOf(Recorder.live.mode));
-  Spinner how=add(new Spinner(this),44);
-  how.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"پیاده‌روی","ماشین / اسنپ","مترو","اتوبوس"}));
-  how.setSelection(mode);
-  how.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
-   public void onItemSelected(AdapterView<?> a,View v,int i,long id){mode=i;if(Recorder.live!=null)Recorder.live.mode=modes[i];}
-   public void onNothingSelected(AdapterView<?> a){}
-  });
-  toggle=button("شروع ضبط",v->{if(Recorder.live!=null)stopService(new Intent(this,Recorder.class));else start();});
-  toggle.setTextColor(Color.WHITE);
-  spot=button("＋ عکس یا یادداشت در این نقطه",v->startActivity(Memo.intent(this,false)));
-  button("افزودن ویجت پرسه",v->Widget.pin(this));
-  Spinner delay=add(new Spinner(this),45);
-  delay.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"پیشنهاد توقف پس از ۲ دقیقه","پیشنهاد توقف پس از ۵ دقیقه","پیشنهاد توقف پس از ۱۰ دقیقه"}));
-  delay.setSelection(store.prefs.getInt("delay",0));
-  delay.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
-   public void onItemSelected(AdapterView<?> a,View v,int i,long id){store.prefs.edit().putInt("delay",i).apply();}
-   public void onNothingSelected(AdapterView<?> a){}
-  });
-  playing=text("",15);
-  music=button("موسیقی",v->{
+  if(!store.token().isEmpty())store.send();
+ }
+ protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("name",tripName);b.putInt("mode",mode);}
+ public void onBackPressed(){
+  trace.evaluateJavascript("window.exitSheet&&exitSheet()",value->{if(!"true".equals(value))moveTaskToBack(true);});
+ }
+ void command(String action){
+  if(action==null||isFinishing())return;
+  Recorder r=Recorder.live;
+  int selected=Arrays.asList(modes).indexOf(action);
+  if(selected>=0){mode=selected;if(r!=null)r.mode=action;refreshNow();return;}
+  switch(action){
+   case "toggle":
+    if(r==null)start();
+    else try{r.togglePause();}catch(SecurityException e){note("مجوز مکان را بررسی کن");}
+    break;
+   case "end":
+    if(r!=null)new AlertDialog.Builder(this).setTitle("پایان ضبط؟").setMessage("مسیر به‌صورت خصوصی در سفرها می‌ماند.").setPositiveButton("ذخیره و پایان",(d,k)->{stopService(new Intent(this,Recorder.class));tripName="";note("ضبط پایان یافت");}).setNegativeButton("بازگشت",null).show();
+    break;
+   case "dismiss":
+    if(r!=null){r.suggestion=false;r.notices.cancel(17);}break;
+   case "notes":startActivity(Memo.intent(this,false));break;
+   case "title":{
+    EditText input=new EditText(this);input.setSingleLine();input.setText(tripName);input.setHint("نام مسیر");
+    input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(65)});
+    new AlertDialog.Builder(this).setTitle("نام مسیر").setView(input).setPositiveButton("ذخیره",(d,k)->{tripName=input.getText().toString().trim();refreshNow();}).setNegativeButton("لغو",null).show();break;
+   }
+   case "trips":startActivity(new Intent(this,Trips.class));break;
+   case "widget":Widget.pin(this);break;
+   case "music":changeMusic();break;
+   case "connect":pair();break;
+   case "delay":new AlertDialog.Builder(this).setTitle("پیشنهاد توقف").setSingleChoiceItems(new String[]{"۲ دقیقه","۵ دقیقه","۱۰ دقیقه"},store.prefs.getInt("delay",0),(d,k)->{store.prefs.edit().putInt("delay",k).apply();d.dismiss();refreshNow();}).show();break;
+   case "archive":history();break;
+   case "sync":if(store.token().isEmpty())note("ابتدا گوشی را متصل کن");else {store.send();note("همگام‌سازی درخواست شد");}break;
+  }
+  refreshNow();
+ }
+ void changeMusic(){
    if(enabled()&&store.prefs.getBoolean("music",false)){
     store.prefs.edit().putBoolean("music",false).apply();if(Recorder.live!=null)Recorder.live.detach();note("ثبت موسیقی خاموش شد");return;
    }
@@ -73,20 +74,14 @@ public final class Main extends Activity{
     store.prefs.edit().putBoolean("music",true).apply();
     if(!enabled())try{startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}catch(Exception ex){note("دسترسی اعلان‌ها را در تنظیمات اندروید فعال کن");}
    }).setNegativeButton("لغو",null).show();
-  });
-  text("همگام‌سازی خصوصی",19).setTypeface(Typeface.DEFAULT_BOLD);
-  cloud=text("",14);
-  connect=button("اتصال",v->{
+
+ }
+ void pair(){
    EditText code=new EditText(this);code.setSingleLine();code.setHint("کد یک‌بارمصرف");code.setInputType(129);code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-   new AlertDialog.Builder(this).setTitle("اتصال گوشی").setMessage("در مینی‌اپ تلگرام، بالای صفحه «اندروید» و سپس «ساخت کد» را بزن. با اتصال، تمام مسیرهای محلی در صف، شامل موقعیت و موسیقی، به پیش‌نویس خصوصی کلودفلر فرستاده می‌شوند.").setView(code).setPositiveButton("اتصال و ارسال",(d,i)->{
+   new AlertDialog.Builder(this).setTitle("اتصال گوشی").setMessage("در مینی‌اپ تلگرام، «تنظیمات» و «اتصال گوشی اندروید» و سپس «ساخت کد» را بزن. با اتصال، تمام مسیرهای محلی در صف، شامل موقعیت و موسیقی، به پیش‌نویس خصوصی کلودفلر فرستاده می‌شوند.").setView(code).setPositiveButton("اتصال و ارسال",(d,i)->{
     Store.status="در حال اتصال…";store.pair(code.getText().toString().trim());
    }).setNegativeButton("لغو",null).show();
-  });
-  button("همگام‌سازی اکنون",v->{if(store.token().isEmpty())note("ابتدا گوشی را متصل کن");else store.send();});
-  button("آرشیو آفلاین گوشی",v->history());
-  text("با شروع ضبط، موقعیت حتی با صفحهٔ خاموش تا زمان توقف در گوشی ثبت می‌شود. اگر متصل باشی، مسیر خودکار به پنل خصوصی‌ات می‌رود. برای حذف دسترسی گوشی از پنل تلگرام استفاده کن.",13);
-  points=store.line(store.prefs.getString("last",""));
-  if(!store.token().isEmpty())store.send();
+
  }
  void history(){
   ArrayList<String> ids=new ArrayList<>(),names=new ArrayList<>();
@@ -121,27 +116,34 @@ public final class Main extends Activity{
    requestPermissions(Build.VERSION.SDK_INT>=33?new String[]{ACCESS_FINE_LOCATION,ACCESS_COARSE_LOCATION,POST_NOTIFICATIONS}:new String[]{ACCESS_FINE_LOCATION,ACCESS_COARSE_LOCATION},8);return;
   }
   if(!getSystemService(LocationManager.class).isProviderEnabled("gps")){note("موقعیت گوشی را روشن کن");return;}
-  String title=name.getText().toString().trim();
+  String title=tripName;
   if(title.isEmpty())title="پرسه · "+new java.text.SimpleDateFormat("yyyy/MM/dd HH:mm",Locale.US).format(new Date());
   startForegroundService(new Intent(this,Recorder.class).putExtra("title",title.substring(0,Math.min(65,title.length()))).putExtra("mode",modes[mode]));
  }
  public void onRequestPermissionsResult(int req,String[] perms,int[] result){if(allowed())start();else note("مکان دقیق و نمایش اعلان ضبط را در تنظیمات فعال کن");}
- final Runnable refresh=new Runnable(){public void run(){
-  Recorder r=Recorder.live;boolean on=r!=null;name.setEnabled(!on);
-  toggle.setText(on?"پایان ضبط":"شروع ضبط");toggle.setBackground(bg(on?orange:pine));
-  spot.setEnabled(on&&r.fix!=null&&System.currentTimeMillis()-r.lastFix<30000);
-  if(on)points=r.line;else if(store.prefs.getString("last","").isEmpty())points.clear();
-  trace.show(store,store.prefs.getString("last",""),points);
-  state.setText(on?"● ضبط روشن  ·  "+r.message:"ضبط خاموش  ·  آخرین مسیر روی گوشی");
-  long seconds=on?(System.currentTimeMillis()-r.started)/1000:0;
-  stats.setText(on?String.format(Locale.US,"%.2f km    ·    %02d:%02d    ·    ♫ %d",r.meters/1000,seconds/60,seconds%60,r.tracks):points.size()+" نقطه");
-  boolean active=enabled()&&store.prefs.getBoolean("music",false);
-  music.setText(active?"خاموش کردن ثبت موسیقی":"فعال کردن ثبت Spotify");
-  playing.setText(active?(on&&!r.song.isEmpty()?"♫ "+r.song:"آمادهٔ شناسایی اسپاتیفای"):"ثبت خودکار آهنگ خاموش است");
-  connect.setText(store.token().isEmpty()?"اتصال به پنل پرسه":"اتصال دوباره با کد تازه");
-  cloud.setText((store.token().isEmpty()?"محلی":"اتصال تنظیم شده")+" · "+store.pending()+" مسیر در صف\n"+Store.status);
-  h.postDelayed(this,1200);
- }};
+
+ void refreshNow(){
+  if(!trace.ready||isFinishing()||isDestroyed())return;
+  Recorder r=Recorder.live;boolean on=r!=null;
+  if(!on&&wasLive)tripName="";
+  wasLive=on;
+  if(on)trace.show(store,r.id,r.line);
+  else if(!trace.lastId.equals("idle")){trace.lastId="idle";trace.evaluateJavascript("draw({points:[],songs:[]})",null);}
+  long now=System.currentTimeMillis();
+  String status=store.token().isEmpty()?"ذخیره روی گوشی":store.pending()>0?"در صف همگام‌سازی":Store.status.isEmpty()?"اتصال تنظیم شده":Store.status;
+  try{
+   org.json.JSONObject frame=new org.json.JSONObject().put("running",on).put("paused",on&&r.paused)
+    .put("offer",on&&r.suggestion).put("ready",on&&r.fix!=null&&now-r.lastFix<45000).put("name",on?r.title:tripName).put("transport",on?r.mode:modes[mode])
+    .put("seconds",on?((r.paused?r.pauseAt:now)-r.started)/1000:0).put("km",on?r.meters/1000:0)
+    .put("accuracy",on&&r.fix!=null&&now-r.lastFix<30000?Math.round(r.fix.getAccuracy()):0)
+    .put("cloud",status).put("connected",!store.token().isEmpty()).put("music",enabled()&&store.prefs.getBoolean("music",false))
+    .put("track",on?r.song:"").put("count",on?r.tracks:0).put("delay",new int[]{2,5,10}[store.prefs.getInt("delay",0)])
+    .put("signal",on?(now-r.lastFix>30000?"در انتظار GPS":"در حال ضبط"):"");
+   trace.evaluateJavascript("window.nativeUpdate&&nativeUpdate("+frame.toString()+")",null);
+  }catch(org.json.JSONException ignored){}
+ }
+ final Runnable refresh=new Runnable(){public void run(){refreshNow();h.postDelayed(this,1000);}};
  protected void onResume(){super.onResume();Widget.refresh(this);h.post(refresh);}
  protected void onPause(){h.removeCallbacks(refresh);super.onPause();}
+ protected void onDestroy(){trace.destroy();super.onDestroy();}
 }

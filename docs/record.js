@@ -3,29 +3,42 @@
 const panel=document.createElement("dialog")
 panel.id="recorder"
 panel.setAttribute("aria-label","ضبط مسیر")
-panel.innerHTML=`
-<div class="rhead"><b>پرسه‌گردی · ضبط مسیر</b><button id="rclose">بستن</button></div>
-<div id="gps" dir="ltr"></div>
-<div id="rstats"><span><b id="rkm">۰</b>کیلومتر</span><span><b id="rtime">۰۰:۰۰</b>زمان</span><span><b id="racc">—</b>دقت (متر)</span></div>
-<div class="rmain">
-<div id="rstate" role="status">برای شروع به موقعیت گوشی اجازه بده.</div>
-<small id="rinfo"></small>
-<div class="rline"><input id="rname" maxlength="65" aria-label="نام مسیر" placeholder="نام مسیر"><select aria-label="شیوه رفت‌وآمد" id="rmode"><option value="walk">پیاده</option><option value="snapp">ماشین</option><option value="metro">مترو</option><option value="bus">اتوبوس</option></select></div>
-<div class="rline"><button id="rstart" class="action">شروع ضبط</button><button id="rend">پایان و بازبینی</button></div>
-<section id="suggestion" hidden><b>اینجا مکث داشتی. مینی‌اسپات بسازم؟</b><div class="rline"><button class="action" id="ryes">بله، ثبت کن</button><button id="rno">رد کردن</button></div></section>
-<div class="rline"><button id="rpin">＋ مینی‌اسپات</button><select aria-label="زمان پیشنهاد توقف" id="rwait"><option value="120">توقف ۲ دقیقه</option><option value="300">توقف ۵ دقیقه</option><option value="600">توقف ۱۰ دقیقه</option></select></div>
-<details id="rmusic"><summary>♫ موسیقی مسیر</summary>
-<small>نام آهنگ یا لینک اشتراک‌گذاری Spotify را وارد کن. فقط مشخصات آهنگ در روایت ثبت می‌شود.</small>
-<input id="rsong" placeholder="نام آهنگ و خواننده" maxlength="94" dir="auto"><input id="rsongLink" type="url" dir="ltr" placeholder="Spotify link · اختیاری"><button id="radd">ثبت در این نقطه</button>
-
-<small>یا فایل JSON تاریخچهٔ پخش اسپاتیفای را انتخاب کن. فقط آهنگ‌های هم‌زمان با مسیر، روی همین دستگاه انتخاب می‌شوند.</small><input type="file" id="rhistory" accept=".json,application/json"><small id="rmstatus" role="status"></small></details>
-<div id="rmarks"></div><small id="rbackup"></small>
-<div class="rline"><button id="rexport">دانلود مسیر</button><button id="rreset">مسیر تازه</button></div>
-<small>برای ضبط، صفحه را روشن و پرسه را باز نگه دار. هنگام قفل صفحه یا جابه‌جایی بین برنامه‌ها ممکن است نقاطی از دست بروند. قبل از انتشار نقاط خصوصی را بررسی کن.</small>
-</div>`
+const UI=ParsehUI
 document.body.append(panel)
+UI.build(panel)
+function sheet(id,title,html){
+ const d=document.createElement("dialog")
+ d.id=id;d.className="prefSheet";d.setAttribute("aria-label",title)
+ d.innerHTML='<div class="sheetTitle">'+title+'<button aria-label="بستن">'+UI.ic("x")+'</button></div>'+html
+ document.body.append(d)
+ d.querySelector("button").onclick=()=>d.close()
+ return d
+}
+const settings=sheet("settingsSheet","تنظیمات",
+ '<label>پیشنهاد ثبت نقطه پس از توقف<select id="rwait"><option value="120">۲ دقیقه</option><option value="300">۵ دقیقه</option><option value="600">۱۰ دقیقه</option></select></label>'+
+ '<div id="ownerTools">'+UI.row("phoneOpen","smartphone","اتصال گوشی اندروید")+UI.row("people","users","مخاطبان ربات")+'</div>'+
+ UI.row("download","download","دانلود پرسه برای اندروید","ضبط با صفحهٔ خاموش و ثبت موسیقی اسپاتیفای")+
+ UI.row("reloadApp","refresh-cw","دریافت آخرین نسخه","پرسه ۱.۳")+
+ '<p><small>برای ضبط در وب و تلگرام، پرسه را باز و صفحه را روشن نگه دار. قفل شدن صفحه ممکن است باعث وقفه شود.</small></p><small id="accountHint"></small>')
+const rename=sheet("renameSheet","نام مسیر",'<form><input id="rname" aria-label="نام مسیر" maxlength="65" required><button class="primary">ذخیره</button></form>')
+const info=sheet("detailsSheet","ضبط جاری",'<small id="rbackup" role="status"></small>'+UI.row("name","pencil","ویرایش نام مسیر")+UI.row("file","download","دانلود مسیر","فایل JSON")+'<div id="rmarks"></div><button id="rreset" class="danger">کنار گذاشتن ضبط محلی</button>')
+const add=sheet("pinSheet","ثبت در این نقطه",`
+<div class="pickTabs"><button id="tabNote" aria-pressed="true">عکس و یادداشت</button><button id="tabMusic" aria-pressed="false">موسیقی</button></div>
+<form id="spotNote"><label>نام نقطه<input id="pinTitle" maxlength="100" required></label>
+<label>یادداشت<textarea id="pinNote" rows="2" maxlength="800"></textarea></label>
+<label>افزودن عکس<input type="file" accept="image/*" id="pinPhoto"></label>
+<button class="primary">ثبت نقطه</button></form>
+<div id="rmusic" hidden><label>آهنگ و خواننده<input id="rsong" maxlength="94" dir="auto"></label>
+<label>لینک اسپاتیفای (اختیاری)<input id="rsongLink" type="url" dir="ltr"></label>
+<button class="primary" id="radd">ثبت آهنگ</button>
+<details><summary>وارد کردن تاریخچهٔ اسپاتیفای</summary><small>فقط آهنگ‌های هم‌زمان با این مسیر ثبت می‌شوند.</small><input type="file" id="rhistory" accept=".json,application/json"></details><small id="rmstatus" role="status"></small></div>`)
+const readerBar=document.createElement("div")
+readerBar.id="readerBar"
+readerBar.innerHTML=UI.nav("trips")
+document.querySelector("main").after(readerBar)
+lucide.createIcons()
 const el=id=>document.getElementById(id), label=(id,v)=>el(id).textContent=v
-const tg=window.Telegram?.WebApp
+let tg=window.Telegram?.WebApp
 let gps,lineLayer,session,active=false,watch=null,poll=null,wake=null,epoch=0,anchor,offer,runStart,cloudJob,changed=false,saveAt=0,revision,storeKey,lastPoint,closing=false
 const clock=t=>new Date(t).toTimeString().slice(0,5)
 const distance=(a,b)=>L.latLng(a).distanceTo(b)
@@ -33,6 +46,10 @@ function blank(){
  return {id:crypto.randomUUID(),points:[],marks:[],duration:0,name:"پرسهٔ "+new Date().toLocaleDateString("fa-IR"),mode:"walk"}
 }
 function show(){
+ if(panel.open)return
+ tg=window.Telegram?.WebApp
+ if(cloudJob)return cloudJob.then(()=>show())
+ session=null
  if(editing||drawing)return notify("ابتدا ویرایش فعلی را تمام کن.")
  storeKey=owner?"parseh:ownerTrack":"parseh:deviceTrack"
  try{session=JSON.parse(localStorage.getItem(storeKey))}catch{}
@@ -41,13 +58,19 @@ function show(){
  label("rbackup","");label("rmstatus","");label("racc","—")
  revision=session.revision||null
  el("rname").value=session.name
- el("rmode").value=session.mode
- label("rinfo",owner?"ضبط در پیش‌نویس خصوصی ابری ذخیره می‌شود. انتشار فقط با تأیید توست.":"ضبط فقط روی این دستگاه است. برای ذخیرهٔ ابری در پنل مالک، از داخل ربات ضبط کن.")
- label("rstate",session.points.length?"ضبط قبلی بازیابی شد. می‌توانی ادامه بدهی.":"آمادهٔ ضبط · موقعیت فقط بعد از شروع خوانده می‌شود.")
+ label("tripTitle",session.points.length?session.name:session.named?session.name:"مسیر تازه")
+ delete el("rinfo").dataset.error
+ label("rinfo",owner?"ذخیرهٔ خصوصی در حساب پرسه · صفحه را روشن نگه دار":"ذخیره فقط روی این دستگاه · صفحه را روشن نگه دار")
+ label("rstate",session.points.length?"ضبط در مکث":"آمادهٔ ضبط")
  panel.showModal()
+ el("recorder").scrollTop=0
  if(!gps){
-  gps=L.map("gps",{zoomControl:false}).setView([35.72,51.4],12)
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(gps)
+  gps=L.map("gps",{zoomControl:false,maxZoom:21}).setView([35.716,51.41],14)
+  gps.attributionControl.setPrefix(false)
+  const streetsLayer=L.gridLayer({attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · OpenFreeMap'})
+  streetsLayer.createTile=layer.createTile
+  streetsLayer.addTo(gps);UI.labels(gps)
+  new ResizeObserver(()=>gps.invalidateSize()).observe(el("gps"))
   lineLayer=L.layerGroup().addTo(gps)
  }
  gps.invalidateSize()
@@ -57,7 +80,7 @@ function show(){
 function duration(){return session.duration+(active?Date.now()-runStart:0)}
 function stats(){
  const sec=Math.floor(duration()/1000)
- label("rtime",fa(Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0")))
+ label("rtime",fa(String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0")))
 }
 setInterval(()=>{if(active)stats()},1000)
 function paint(fit=false){
@@ -79,17 +102,18 @@ function paint(fit=false){
  }
  label("rkm",fa((meters/1000).toFixed(2)))
  stats()
- el("rend").disabled=el("rexport").disabled=el("rpin").disabled=el("radd").disabled=!points.length
- label("rstart",active?"مکث":points.length?"ادامهٔ ضبط":"شروع ضبط")
- el("rstart").classList.toggle("live",active)
+ el("rend").disabled=info.querySelector('[data-option="file"]').disabled=el("rpin").disabled=el("radd").disabled=!points.length
+ UI.state(active,points.length>0)
+ UI.mode(session.mode)
  el("rreset").disabled=active||!points.length
+ panel.dataset.track=points.length?session.id:""
  el("rmarks").replaceChildren()
  for(const mark of session.marks){
   const p=points[mark.i]
   L.circleMarker(p,{radius:6,color:"#fff",fillColor:"#b33923",fillOpacity:1}).addTo(lineLayer)
   const row=document.createElement("div"),remove=document.createElement("button")
   row.className="rmark";row.textContent=fa(clock(mark.t))+" · "+mark.title
-  remove.textContent="حذف";remove.onclick=()=>{session.marks.splice(session.marks.indexOf(mark),1);persist();paint()}
+  remove.textContent="حذف";remove.onclick=()=>{if(!confirm("این نقطه حذف شود؟"))return;session.marks.splice(session.marks.indexOf(mark),1);persist();paint()}
   row.append(remove);el("rmarks").append(row)
  }
 }
@@ -98,7 +122,7 @@ function route(){
  let start=0
  function add(i,title,link){
   const p=points[i]
-  const spots=session.marks.filter(m=>m.i>=start&&m.i<=i).map(m=>({lat:points[m.i].lat,lng:points[m.i].lng,title:m.title,notes:clock(m.t)+(m.notes?" · "+m.notes:""),photos:[]}))
+  const spots=session.marks.filter(m=>m.i>=start&&m.i<=i).map(m=>({lat:points[m.i].lat,lng:points[m.i].lng,title:m.title,notes:clock(m.t)+(m.notes?" · "+m.notes:""),photos:m.photo?[m.photo]:[]}))
   items.push({title,time:clock(p.t),lat:p.lat,lng:p.lng,mode:p.mode,notes:p.gap&&i?"ادامه پس از وقفهٔ ثبت موقعیت":"",photos:[],spots,path:link?points.slice(items.at(-1).point,i+1).map(q=>[q.lat,q.lng]):[],point:i})
   start=i+1
  }
@@ -110,10 +134,14 @@ function route(){
  }
  return items.map(({point,...item})=>item)
 }
+function storageError(){
+ const warning="حافظه پر است. از منوی سه‌نقطه، مسیر را دانلود کن."
+ label("rbackup",warning);label("rinfo",warning);el("rinfo").dataset.error="true"
+}
 function persist(){
  session.pending=true
- session.name=el("rname").value.trim()||"پرسه"
- try{localStorage.setItem(storeKey,JSON.stringify({...session,duration:duration()}))}catch{label("rbackup","حافظه پر است. فایل مسیر را دانلود کن.")}
+
+ try{localStorage.setItem(storeKey,JSON.stringify({...session,duration:duration()}))}catch{storageError()}
  changed=true
  if(owner&&session.points.length&&Date.now()-saveAt>12000)backup()
 }
@@ -131,9 +159,11 @@ async function backup(){
    remoteDrafts.set(session.id,result);listLocalDrafts()
    try{localStorage.setItem(storeKey,JSON.stringify({...session,duration:duration()}))}catch{}
    label("rbackup","ذخیرهٔ ابری · "+fa(clock(Date.now())))
+   if(!el("rinfo").hasAttribute("data-error"))label("rinfo","ذخیرهٔ ابری "+fa(clock(Date.now()))+" · صفحه را روشن نگه دار")
   }catch(e){
    changed=true
    if(e.status===409){session.id=crypto.randomUUID();session.revision=revision=null;session.name=(session.name.slice(0,50)+" · نسخهٔ دوم");el("rname").value=session.name}
+   if(!el("rinfo").hasAttribute("data-error"))label("rinfo","در انتظار ذخیرهٔ ابری · جزئیات در منوی سه‌نقطه")
    label("rbackup",e.status===403?"ورود منقضی شد. از تلگرام دوباره وارد شو.":"ذخیرهٔ ابری معوق · مسیر را دانلود کن.")
   }finally{cloudJob=null}
  })()
@@ -178,7 +208,7 @@ function sample(lat,lng,accuracy,speed=-1){
   p.gap=gap&&!!prev
   points.push(p);persist();paint(!prev)
  }else anchor.i=Math.min(anchor.i,points.length-1)
- label("rstate","● در حال ضبط · "+fa(points.length)+" نقطه"+(points.some(v=>v.gap)?" · دارای وقفه":""))
+ label("rstate","در حال ضبط · "+fa(points.length)+" نقطه"+(points.some(v=>v.gap)?" · دارای وقفه":""))
 }
 function stop(){
  if(!active)return
@@ -187,7 +217,7 @@ function stop(){
  watch=null;clearInterval(poll);wake?.release().catch(()=>{})
  tg?.disableClosingConfirmation?.()
  if(session.points.length)persist()
- label("rstate","ضبط متوقف شد.")
+ label("rstate",session.points.length?"ضبط در مکث":"آمادهٔ ضبط")
  paint(true)
 }
 async function keepAwake(){try{const lock=await navigator.wakeLock.request("screen");if(active)wake=lock;else lock.release()}catch{}}
@@ -220,16 +250,59 @@ document.addEventListener("visibilitychange",()=>{
  if(document.hidden){persist();backup()}
  else keepAwake()
 })
-el("rstart").onclick=()=>active?stop():begin()
-el("rmode").onchange=e=>{session.mode=e.target.value;persist()}
-el("rname").onchange=persist
-function mark(i,title,notes="",t=Date.now()){
+el("rstart").onclick=()=>{
+ if(active){stop();return}
+ if(!panel.open||closing)return
+ begin()
+}
+panel.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{
+ session.mode=b.dataset.mode;UI.mode(session.mode);persist()
+})
+el("fitTrip").onclick=()=>{if(session.points.length)paint(true);else gps.setView([35.716,51.41],14)}
+el("renameTrip").onclick=info.querySelector('[data-option="name"]').onclick=()=>{
+ el("rname").value=session.name;rename.showModal();el("rname").select()
+}
+rename.querySelector("form").onsubmit=e=>{
+ e.preventDefault()
+ if(!el("rname").value.trim())return
+ session.named=true;session.name=el("rname").value.trim()
+ label("tripTitle",session.name);persist();rename.close()
+}
+el("rmore").onclick=()=>info.showModal()
+try{el("rwait").value=localStorage.getItem("parseh:wait")||"120"}catch{}
+el("rwait").onchange=e=>{try{localStorage.setItem("parseh:wait",e.target.value)}catch{}}
+function mark(i,title,notes="",t=Date.now(),photo){
  if(!title?.trim())return
- session.marks.push({i,title:title.trim().slice(0,100),notes,t})
+ session.marks.push({i,title:title.trim().slice(0,100),notes,t,photo})
  persist();paint()
 }
-el("rpin").onclick=()=>mark(session.points.length-1,prompt("اسم این مینی‌اسپات؟"))
-el("ryes").onclick=()=>{const title=prompt("اسم محل توقف؟");if(title?.trim()){mark(offer.i,title,"توقف در مسیر",offer.t);clearOffer()}}
+let point
+function selectTab(music){
+ el("tabNote").setAttribute("aria-pressed",String(!music));el("tabMusic").setAttribute("aria-pressed",String(music))
+ el("rmusic").hidden=!music;el("spotNote").hidden=music
+}
+el("tabNote").onclick=()=>selectTab(false)
+el("tabMusic").onclick=()=>selectTab(true)
+function openPoint(p){
+ point=p
+ el("spotNote").reset();selectTab(false);label("rmstatus","");add.showModal()
+}
+el("rpin").onclick=()=>openPoint({i:session.points.length-1,t:Date.now()})
+el("ryes").onclick=()=>openPoint(offer)
+el("spotNote").onsubmit=async e=>{
+ e.preventDefault()
+ const file=el("pinPhoto").files[0],title=el("pinTitle").value.trim(),notes=el("pinNote").value.trim(),target=point
+ if(!title)return
+ e.target.inert=true
+ try{
+  const photo=file?await compressImage(file):undefined
+  if(!add.open||point!==target)return
+  mark(target.i,title,notes,target.t,photo)
+  if(target===offer)clearOffer()
+  add.close()
+ }catch{alert("عکس بارگذاری نشد. عکس دیگری انتخاب کن.")}
+ finally{e.target.inert=false}
+}
 el("rno").onclick=clearOffer
 el("radd").onclick=()=>{
  const value=el("rsong").value.trim()
@@ -237,9 +310,9 @@ el("radd").onclick=()=>{
  if(!value&&!url)return label("rmstatus","نام یا لینک آهنگ را وارد کن.")
  const link=url.match(/^https:\/\/(?:open\.spotify\.com\/(?:intl-\w+\/)?track\/[A-Za-z0-9]+|spotify\.link\/[A-Za-z0-9]+)(?:\?.*)?$/)
  if(url&&!link)return label("rmstatus","لینک اشتراک آهنگ اسپاتیفای را وارد کن.")
- mark(session.points.length-1,"♫ "+(value&&value!==url?value:"اسپاتیفای"),url.split("?")[0])
+ mark(point.i,"♫ "+(value&&value!==url?value:"اسپاتیفای"),url.split("?")[0],point.t)
  el("rsong").value="";el("rsongLink").value=""
- label("rmstatus","آهنگ در آخرین موقعیت ثبت شد.")
+ if(point===offer)clearOffer();add.close()
 }
 function importSongs(rows){
  const points=session.points
@@ -262,9 +335,10 @@ el("rhistory").onchange=async e=>{
  try{importSongs(JSON.parse(await e.target.files[0].text()))}catch{label("rmstatus","فایل معتبر نیست.")}
  e.target.value=""
 }
-el("rexport").onclick=()=>{
+info.querySelector('[data-option="file"]').onclick=()=>download(route())
+function download(data){
  const a=document.createElement("a")
- a.href=URL.createObjectURL(new Blob([JSON.stringify(route())],{type:"application/json"}))
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}))
  a.download="parseh-route.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
 }
 async function finish(){
@@ -276,33 +350,82 @@ async function finish(){
   await backup()
   if(changed)await backup()
   panel.inert=false
-  if(changed){closing=false;return}
+  if(changed){closing=false;info.showModal();return}
   postId=session.id;key=draftKey();postName=session.name;activeRevision=revision
   stops=route();dirty=editing=true
   listLocalDrafts();render(0)
   try{localStorage.removeItem(storeKey)}catch{};session=null
   panel.close()
  }else{
-  label("rstate","مسیر روی همین دستگاه ماند. فایل را برای ورود به پرسه دانلود کن.")
+  try{
+   localStorage.setItem("parseh:finished:"+session.id,JSON.stringify({name:session.name,stops:route(),date:Date.now()}))
+   localStorage.removeItem(storeKey);session=null;panel.close();show();showTrips()
+  }catch{alert("ذخیره انجام نشد. از جزئیات ضبط فایل مسیر را دانلود کن.")}
  }
  closing=false
 }
-el("rend").onclick=finish
+el("rend").onclick=()=>{if(confirm(owner?"ضبط پایان یابد و پیش‌نویس خصوصی برای بازبینی باز شود؟":"ضبط پایان یابد و مسیر در سفرهای این دستگاه ذخیره شود؟"))finish()}
 el("rreset").onclick=async()=>{
- if(!confirm("مسیر تازه را شروع کنی؟ ضبط محلی جایگزین می‌شود. ابتدا فایل قبلی را دانلود کن."))return
+ if(!confirm("ضبط محلی کنار گذاشته شود؟ ابتدا فایل مسیر را دانلود کن."))return
  if(owner){await backup();if(changed)return}
- localStorage.removeItem(storeKey);session=null;panel.close();show()
+ localStorage.removeItem(storeKey);session=null;info.close();panel.close();show()
 }
-panel.addEventListener("cancel",e=>{e.preventDefault();el("rclose").click()})
-el("rclose").onclick=()=>{
- if(closing)return
- stop();clearOffer()
- if(changed)backup()
- panel.close()
-}
+panel.addEventListener("cancel",e=>{
+ if(active||closing){e.preventDefault();if(!closing&&confirm("ضبط مکث شود؟"))stop();return}
+ clearOffer();if(changed)backup()
+})
 el("recordTrip").onclick=show
+function showTrips(){
+ if(owner)return el("libraryOpen").click()
+ const list=el("allTrips"),library=el("library")
+ list.replaceChildren()
+ for(const id of Object.keys(localStorage).filter(k=>k.startsWith("parseh:finished:")).reverse()){
+  const data=JSON.parse(localStorage.getItem(id))
+  const section=document.createElement("section")
+  const heading=document.createElement("b")
+  heading.textContent=data.name
+  const more=document.createElement("small")
+  more.textContent="خصوصی · روی این دستگاه"
+  const open=document.createElement("button")
+  open.append(heading,more);open.className="tripOpen"
+  open.onclick=()=>{
+   library.close();panel.close()
+   stops=data.stops;postId="";postName=data.name;dirty=false
+   el("posts").add(new Option(data.name,"",true,true))
+   document.body.classList.add("localView")
+   render(0)
+  }
+  const menu=document.createElement("details")
+  menu.innerHTML='<summary aria-label="مدیریت مسیر">•••</summary><button>دانلود</button><button class="danger">حذف</button>'
+  menu.querySelector("button").onclick=()=>download(data.stops)
+  menu.lastChild.onclick=()=>{if(confirm("این سفر از دستگاه پاک شود؟")){localStorage.removeItem(id);if(document.body.classList.contains("localView"))location.reload();else showTrips()}}
+  section.append(open,menu);list.append(section)
+ }
+ for(const option of el("posts").options){
+  if(!option.value)continue
+  const b=document.createElement("button")
+  b.className="prefRow";b.textContent=option.text+" · عمومی"
+  b.onclick=()=>location.search="?record=1&post="+encodeURIComponent(option.value)
+  list.append(b)
+ }
+ if(!library.open)library.showModal()
+}
+for(const bar of [panel,readerBar]){
+ bar.querySelector('[data-page="trips"]').onclick=showTrips
+ bar.querySelector('[data-page="record"]').onclick=show
+ bar.querySelector('[data-page="options"]').onclick=()=>{
+  el("ownerTools").hidden=!owner
+  label("accountHint",owner?el("accountState").textContent:"سفرهای خصوصی این مرورگر فقط روی همین دستگاه ذخیره می‌شوند.")
+  settings.showModal()
+ }
+}
+for(const b of settings.querySelectorAll("[data-option]"))b.onclick=()=>{
+ const id=b.dataset.option
+ if(id==="download"){location.href="./Parseh.apk?v=13";return}
+ settings.close();el(id).click()
+}
 const callback=new URLSearchParams(location.search)
-if(callback.has("record")&&!tg?.initData){
- el("recordTrip").hidden=false;show()
+if(callback.has("record")&&!tg?.initData&&!location.hash.includes("tgWebAppData")){
+ el("recordTrip").hidden=false;if(!callback.has("post"))show()
 }
 })()

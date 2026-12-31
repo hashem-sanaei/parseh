@@ -909,6 +909,10 @@ function render(i = index, initial = false) {
   index = i;
   progress = i;
   roam(false);
+  document.body.classList.toggle("editing",editing)
+  $("#editName").hidden=!editing
+  $("#editName").textContent=postName
+  $("#edit").setAttribute("aria-label",editing?"پایان ویرایش":"ویرایش")
   $("#publish").hidden = !owner || !editing;
   $("#people").hidden=!owner;$("#create").hidden = !owner || editing;
   $("#files").hidden = !owner || !editing;
@@ -1251,20 +1255,19 @@ function telegram() {
   tg.expand();
   if (tg.isVersionAtLeast("7.7")) tg.disableVerticalSwipes();
   if (tg.isVersionAtLeast("6.1")) {
-    const sync = () => {
-      if ($("#recorder")?.open || light.open || exchange.open || spotDialog.open || $("#audiencePanel").open || $("#sharePanel").open) tg.BackButton.show();
-      else tg.BackButton.hide();
-    };
-    tg.BackButton.onClick(() => {
-      if($("#phonePanel").open)$("#phonePanel").close();else if ($("#recorder")?.open) $("#recorder").requestClose?.();else if (light.open) light.close();
-      else if($("#audiencePanel").open)$("#audiencePanel").close();else if ($("#sharePanel").open) $("#sharePanel").close();else if (spotDialog.open) spotDialog.close();
-      else exchange.close();
-    });
-    for (const d of [light, exchange, spotDialog,$("#audiencePanel"),$("#sharePanel")])
-      new MutationObserver(sync).observe(d, {
-        attributes: true,
-        attributeFilter: ["open"],
-      });
+    const stack = []
+    function sync(){
+      for(let i=stack.length-1;i>=0;i--)if(!stack[i].open)stack.splice(i,1)
+      for(const d of document.querySelectorAll("dialog[open]"))if(!stack.includes(d))stack.push(d)
+      if(stack.length)tg.BackButton.show()
+      else tg.BackButton.hide()
+    }
+    tg.BackButton.onClick(()=>{
+      const d=stack.at(-1)
+      if(d?.dispatchEvent(new Event("cancel",{cancelable:true})))d.close()
+    })
+    new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:["open"]})
+    sync()
   }
 }
 const layers = { rail: L.layerGroup(), bus: L.layerGroup() };
@@ -1624,6 +1627,10 @@ async function start() {
     if(!postId){state.textContent="ارتباط با مسیرها قطع است";return}
     if (owner) {
       $("#people").hidden=$("#edit").hidden = $("#create").hidden = false;
+      if(!new URLSearchParams(location.search).has("post")&&!editing&&!drawing){
+        if($("#recordTrip").onclick)$("#recordTrip").click()
+        else window.addEventListener("DOMContentLoaded",()=>$("#recordTrip").click(),{once:true})
+      }
       await loadDrafts()
     }
   } catch {

@@ -250,23 +250,52 @@ $("#csv").onclick=()=>{
  async function open(){
   if(!owner)return
   if(!dialog.open)dialog.showModal()
+  $("#newManual").hidden=false
+  $("#filters").hidden=true
   list.textContent="در حال دریافت…"
   try{
    const {items}=await request({action:"list"})
    list.textContent=items.length?"":"هنوز سفری نداری."
+   const filters=$("#filters")
+   filters.replaceChildren()
+   filters.hidden=!items.length
+   for(const [key,name] of [["all","همه"],["private","خصوصی"],["public","عمومی"]]){
+    const b=document.createElement("button")
+    b.textContent=name;b.setAttribute("aria-pressed",String(key==="all"))
+    b.onclick=()=>{
+     for(const el of filters.children)el.setAttribute("aria-pressed",String(b===el))
+     for(const el of list.children)el.hidden=key!=="all"&&key!==el.dataset.kind
+     $("#emptyFilter").hidden=Array.from(list.children).some(x=>!x.hidden)
+    }
+    filters.append(b)
+   }
+   $("#emptyFilter").hidden=true
    for(const item of items){
     const box=document.createElement("section")
-    const title=document.createElement("h3")
-    title.textContent=item.name+" · "+(item.visible?"عمومی":"خصوصی")
-    box.append(title)
+    box.dataset.kind=item.visible?"public":"private"
+    const menu=document.createElement("details")
+    menu.innerHTML='<summary aria-label="مدیریت سفر">•••</summary>'
     function add(text,action){
-     const b=document.createElement("button");b.textContent=text;box.append(b)
+     const b=document.createElement("button")
+     if(action==="view"){
+      b.className="tripOpen"
+      const title=document.createElement("b"),meta=document.createElement("small")
+      title.textContent=item.name
+      meta.textContent=(item.visible?"عمومی":"خصوصی")+(item.updated?" · "+new Date(item.updated).toLocaleDateString("fa-IR"):"")
+      b.append(title,meta);box.append(b,menu)
+     }else{
+      b.textContent=text
+      if(action==="delete")b.className="danger"
+      menu.append(b)
+     }
      b.onclick=async()=>{
       if(editing||pendingDrafts.size)return alert("ابتدا ویرایش و ذخیرهٔ مسیر را تمام کن.")
+      if($("#recorder").open&&$("#recorder").dataset.track===item.id)return alert("این ضبط در مکث است. ابتدا پایان ضبط را بزن.")
       if(action==="view"){
        if(item.visible)location.search="?post="+item.id
        else{
-        await refreshDrafts();dialog.close()
+        try{await refreshDrafts()}catch{return alert("دریافت پیش‌نویس ممکن نشد.")}
+        dialog.close();$("#recorder").close()
         $("#posts").value="parseh:draft:"+item.id
         $("#posts").dispatchEvent(new Event("change"))
        }
@@ -284,6 +313,13 @@ $("#csv").onclick=()=>{
     list.append(box)
    }
   }catch{list.textContent="دریافت سفرها ممکن نشد. دوباره وارد تلگرام شو."}
+ }
+ const empty=document.createElement("p");empty.id="emptyFilter";empty.textContent="هنوز سفری در این بخش نداری.";empty.hidden=true
+ list.after(empty)
+ $("#newManual").onclick=()=>{
+  if(editing||pendingDrafts.size)return alert("ابتدا ذخیره را کامل کن.")
+  $("#create").click()
+  if(editing){dialog.close();$("#recorder").close()}
  }
  $("#libraryOpen").onclick=open
  $("#closeTrips").onclick=()=>dialog.close()

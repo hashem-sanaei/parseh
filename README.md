@@ -25,3 +25,9 @@ In edit mode use the green insert button above the destination. Tap the highligh
 ## Remove an intermediate stop
 
 Deleting a stop between two others joins its incoming and outgoing tracks, preserving bends, landmarks and their photos. The original destination keeps its transport badge and receives the total of both known fares. The deleted stop's own journal entry and attachments are removed. Removing a first or last stop has no pair of legs to join.
+
+## Recorder interface (1.3)
+
+The Android APK packages the same RTL recorder markup, icons and stylesheet as Telegram and the standalone web recorder. Rebuild the APK after changing `docs/studio.js` or `docs/studio.css`. The native host handles GPS, media session metadata, photos, pairing and sync. Pause suspends GPS and music and starts a fresh segment on resume.
+
+An authenticated owner enters the recorder from Telegram. Public post links open the reader. Use سفرها for manual creation and visibility controls, and تنظیمات for phone pairing and audience tools. The standalone entry point `/?record=1` stores recordings in that browser only. Keep the screen on during web recording and export important routes as JSON before clearing site data.

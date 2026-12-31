@@ -6,17 +6,23 @@ import org.json.*;
 import java.util.*;
 final class RouteMap extends WebView {
  String pending="",lastId="";boolean ready;int count=-1,marks=-1;
- RouteMap(Context ctx){
+ RouteMap(Context ctx){this(ctx,false);}
+ RouteMap(Context ctx,boolean studio){
   super(ctx);
   getSettings().setJavaScriptEnabled(true);
   getSettings().setAllowContentAccess(false);getSettings().setAllowFileAccess(false);
-  getSettings().setUserAgentString(getSettings().getUserAgentString()+" Parseh/1.1 (+https://parseh-journal.pages.dev/)");
+  getSettings().setUserAgentString(getSettings().getUserAgentString()+" Parseh/1.3 (+https://parseh-journal.pages.dev/)");
   setWebViewClient(new WebViewClient(){
-   public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req){return true;}
-   public void onPageFinished(WebView v,String url){ready=true;if(!pending.isEmpty())evaluateJavascript(pending,null);}
+   public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req){
+    android.net.Uri u=req.getUrl();
+    if(studio&&req.isForMainFrame()&&req.hasGesture()&&"parseh".equals(u.getScheme())&&"control".equals(u.getHost())
+       &&"file:///android_asset/map.html?studio".equals(view.getUrl()))((Main)ctx).command(u.getLastPathSegment());
+    return true;
+   }
+   public void onPageFinished(WebView v,String url){ready=true;if(!pending.isEmpty())evaluateJavascript(pending,null);if(studio)((Main)ctx).refreshNow();}
   });
   setOnTouchListener((v,e)->{if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(e.getAction()!=1&&e.getAction()!=3);return false;});
-  loadUrl("file:///android_asset/map.html");
+  loadUrl("file:///android_asset/map.html"+(studio?"?studio":""));
  }
  void display(org.json.JSONArray stops,boolean old)throws Exception{
   JSONArray points=new JSONArray(),items=new JSONArray();

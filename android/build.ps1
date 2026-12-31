@@ -9,7 +9,7 @@ $work=New-Item -ItemType Directory -Path "$env:TEMP\$([guid]::NewGuid())"
 Push-Location $work
 try {
 New-Item -ItemType Directory classes,gen,assets | Out-Null
-Copy-Item "$src/assets/map.html","$src/../docs/streets.js","$src/../docs/vendor/leaflet.js","$src/../docs/vendor/leaflet.css","$src/../docs/vendor/leaflet-license.txt" assets
+Copy-Item "$src/assets/phone.js","$src/../docs/studio.js","$src/../docs/studio.css","$src/../docs/vendor/lucide.min.js","$src/../docs/vendor/lucide-license.txt","$src/assets/map.html","$src/../docs/streets.js","$src/../docs/vendor/leaflet.js","$src/../docs/vendor/leaflet.css","$src/../docs/vendor/leaflet-license.txt" assets
 Copy-Item "$src/../docs/vendor/vazirmatn-arabic-wght-normal.woff2" assets/font.woff2
 & "$bt\aapt2.exe" compile --dir "$src\res" -o res.zip
 & "$bt\aapt2.exe" link -A assets -o base.apk -I $jar --manifest "$src\AndroidManifest.xml" --java gen res.zip

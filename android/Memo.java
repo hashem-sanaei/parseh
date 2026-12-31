@@ -20,6 +20,13 @@ public final class Memo extends Activity{
   return PendingIntent.getActivity(c,camera?80:81,intent(c,camera),PendingIntent.FLAG_IMMUTABLE);
  }
  void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+ int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
+ void style(View v,int color){
+  android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setCornerRadius(dp(14));bg.setColor(color);
+  v.setBackground(bg);v.setPadding(dp(14),dp(12),dp(14),dp(12));
+  LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(14);v.setLayoutParams(p);
+  if(v instanceof TextView){TextView text=(TextView)v;text.setTextColor(0xff103e36);text.setTextSize(16);text.setHintTextColor(0xff526962);text.setMinHeight(dp(52));}
+ }
  public void onCreate(Bundle b){
   super.onCreate(b);
   if(b==null){
@@ -27,19 +34,22 @@ public final class Memo extends Activity{
    if(r==null||r.fix==null||System.currentTimeMillis()-r.lastFix>45000){
     toast("اول ضبط را روشن کن و منتظر GPS بمان.");finish();return;
    }
+   r.suggestion=false;r.notices.cancel(17);
    id=r.id;point=new Location(r.fix);when=System.currentTimeMillis();
    filename=UUID.randomUUID()+".jpg";
   }else{
    id=b.getString("trip");point=b.getParcelable("point");filename=b.getString("file");when=b.getLong("when");
   }
   ScrollView scroll=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-  l.setPadding(42,125,42,125);scroll.addView(l);setContentView(scroll);
-  TextView h=new TextView(this);h.setText("پرسه · "+Store.clock(when)+"  /  اینجا چه گذشت؟");h.setTextSize(20);h.setTextColor(0xff103c36);l.addView(h);
-  title=new EditText(this);title.setHint("نام اینجا");title.setSingleLine();title.setFilters(new InputFilter[]{new InputFilter.LengthFilter(100)});title.setId(102);l.addView(title);
+  scroll.setBackgroundColor(0xfffffefa);l.setPadding(dp(20),dp(38),dp(20),dp(44));scroll.addView(l);setContentView(scroll);
+  TextView h=new TextView(this);h.setTypeface(Typeface.DEFAULT_BOLD);h.setText("ثبت در این نقطه · "+Store.clock(when));h.setTextSize(20);h.setTextColor(0xff103c36);l.addView(h);
+  title=new EditText(this);title.setHint("نام نقطه");title.setSingleLine();title.setFilters(new InputFilter[]{new InputFilter.LengthFilter(100)});title.setId(102);l.addView(title);
   note=new EditText(this);note.setId(103);note.setHint("یادداشت");note.setMinLines(3);note.setFilters(new InputFilter[]{new InputFilter.LengthFilter(4000)});l.addView(note);
   preview=new ImageView(this);preview.setAdjustViewBounds(true);preview.setMaxHeight(650);l.addView(preview);
   Button photo=new Button(this);photo.setText("گرفتن عکس");photo.setOnClickListener(v->camera());l.addView(photo);
   save=new Button(this);save.setText("ذخیره در مسیر خصوصی");save.setOnClickListener(v->commit());l.addView(save);
+  style(title,0xfff0f4ee);style(note,0xfff0f4ee);style(photo,0xffdcf1e6);style(save,0xff103e36);save.setTextColor(Color.WHITE);
+  Button cancel=new Button(this);cancel.setText("بازگشت");cancel.setOnClickListener(v->finish());l.addView(cancel);style(cancel,Color.TRANSPARENT);
   if(b==null&&getIntent().getBooleanExtra("camera",false))camera();
   else if(file().exists())showPhoto();
  }

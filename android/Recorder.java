@@ -11,11 +11,11 @@ import java.util.*;
 public final class Recorder extends Service implements LocationListener {
  static Recorder live;
  final Motion motion=new Motion();
- Store store;String id,mode="walk",song="",last="",message="در انتظار GPS",previousMode="";
+ Store store;String title;boolean paused;long pauseAt;String id,mode="walk",song="",last="",message="در انتظار GPS",previousMode="";
  final Handler handler=new Handler(Looper.getMainLooper());
  final ArrayList<double[]> line=new ArrayList<>();
  long started,lastFix,anchorTime,lastUpload;float meters;int tracks;
- Location fix,previous,anchor;boolean offered;
+ Location fix,previous,anchor;boolean offered,suggestion;
  NotificationManager notices;
  MediaController spotify;
  public IBinder onBind(Intent intent){return null;}
@@ -28,11 +28,11 @@ public final class Recorder extends Service implements LocationListener {
    .setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,Main.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE));
  }
  Notification ongoing(){
-  return notification("route").setContentTitle("پرسه · ضبط مسیر روشن است").setOngoing(true).setOnlyAlertOnce(true)
-   .setContentText(String.format(Locale.US,"%.2f km",meters/1000)+"   ·   "+message)
-   .addAction(new Notification.Action.Builder(null,"ثبت یادداشت",Memo.action(this,false)).build())
-   .addAction(new Notification.Action.Builder(null,"عکس",Memo.action(this,true)).build())
-   .addAction(new Notification.Action.Builder(null,"پایان ضبط",act("stop")).build()).build();
+  Notification.Builder b=notification("route").setContentTitle(paused?"پرسه · ضبط در مکث":"پرسه · ضبط مسیر روشن است").setOngoing(true).setOnlyAlertOnce(true)
+   .setContentText(String.format(Locale.US,"%.2f km",meters/1000)+"   ·   "+message);
+  if(!paused&&fix!=null)b.addAction(new Notification.Action.Builder(null,"ثبت یادداشت",Memo.action(this,false)).build())
+   .addAction(new Notification.Action.Builder(null,"عکس",Memo.action(this,true)).build());
+  return b.addAction(new Notification.Action.Builder(null,"پایان ضبط",act("stop")).build()).build();
  }
  public int onStartCommand(Intent intent,int flags,int startId){
   String action=intent==null?"":intent.getAction();
@@ -45,7 +45,7 @@ public final class Recorder extends Service implements LocationListener {
   try{
    startForeground(16,ongoing());
    mode=intent.getStringExtra("mode");
-   id=store.create(intent.getStringExtra("title"));started=System.currentTimeMillis();
+   title=intent.getStringExtra("title");id=store.create(title);started=System.currentTimeMillis();
    LocationManager lm=getSystemService(LocationManager.class);
    lm.requestLocationUpdates(LocationManager.GPS_PROVIDER,5000,0,this);
    live=this;Widget.refresh(this);handler.post(tick);
@@ -56,8 +56,19 @@ public final class Recorder extends Service implements LocationListener {
   int n=Math.min(100,label.length());if(n>0&&Character.isHighSurrogate(label.charAt(n-1)))n--;
   store.append(id,point,"mark",label.substring(0,n));store.schedule();
  }
+ void togglePause(){
+  LocationManager lm=getSystemService(LocationManager.class);
+  if(!paused){
+   paused=true;pauseAt=System.currentTimeMillis();lm.removeUpdates(this);
+   fix=null;anchor=null;lastFix=0;detach();message="ضبط در مکث";notices.cancel(17);offered=suggestion=false;store.send();
+  }else{
+   lm.requestLocationUpdates(LocationManager.GPS_PROVIDER,5000,0,this);
+   started+=System.currentTimeMillis()-pauseAt;paused=false;message="در انتظار GPS";last="";
+  }
+  notices.notify(16,ongoing());Widget.refresh(this);
+ }
  public void onLocationChanged(Location p){
-  if(live!=this||!p.hasAccuracy()||p.getAccuracy()>50||SystemClock.elapsedRealtimeNanos()-p.getElapsedRealtimeNanos()>30000000000L)return;
+  if(paused||live!=this||!p.hasAccuracy()||p.getAccuracy()>50||SystemClock.elapsedRealtimeNanos()-p.getElapsedRealtimeNanos()>30000000000L)return;
   long now=System.currentTimeMillis();
   boolean gap=previous!=null&&now-lastFix>60000;
   float delta=previous==null?0:previous.distanceTo(p);
@@ -68,11 +79,11 @@ public final class Recorder extends Service implements LocationListener {
   boolean moved=previous==null||gap||motion.accept(delta*Math.sin(angle),delta*Math.cos(angle),p.getAccuracy(),previous.getAccuracy(),p.hasSpeed()?p.getSpeed():-1);
   fix=moved?p:previous;
   if(gap||anchor==null||anchor.distanceTo(fix)>32){
-   anchor=fix;anchorTime=now;offered=false;notices.cancel(17);Widget.refresh(this);
+   anchor=fix;anchorTime=now;offered=suggestion=false;notices.cancel(17);Widget.refresh(this);
   }
   int minutes=new int[]{2,5,10}[store.prefs.getInt("delay",0)];
   if(!offered&&now-anchorTime>=minutes*60000L&&!motion.moving){
-   offered=true;Widget.refresh(this);
+   offered=suggestion=true;Widget.refresh(this);
    notices.notify(17,notification("spots").setContentTitle(minutes+" دقیقه اینجا ماندی").setContentText("عکس یا خاطره‌ای از اینجا ثبت می‌کنی؟")
     .setContentIntent(Memo.action(this,false)).setAutoCancel(true)
     .addAction(new Notification.Action.Builder(null,"عکس",Memo.action(this,true)).build())
@@ -127,7 +138,7 @@ public final class Recorder extends Service implements LocationListener {
  }
  final Runnable tick=new Runnable(){public void run(){
   if(live!=Recorder.this)return;
-  connectMusic();
+  if(!paused)connectMusic();
   if(fix!=null&&System.currentTimeMillis()-lastFix>30000)message="در انتظار GPS";
   notices.notify(16,ongoing());handler.postDelayed(this,8000);
  }};

@@ -26,15 +26,63 @@ public final class Trips extends Activity {
   GradientDrawable bg=new GradientDrawable();bg.setColor(0xffdfede5);bg.setCornerRadius(dp(14));b.setBackground(bg);
   b.setOnClickListener(v->{if(!busy)action.run();});put(b,0);return b;
  }
+ int filter=0;
+ Button chip(String title,Runnable action){
+  Button b=new Button(this);b.setText(title);b.setTextSize(15);b.setTextColor(pine);b.setMinWidth(0);b.setMinimumWidth(0);
+  b.setPadding(dp(4),0,dp(4),0);b.setOnClickListener(v->{if(!busy)action.run();});tint(b,0xffeff4ee);return b;
+ }
+ void tint(View b,int color){
+  GradientDrawable bg=new GradientDrawable();bg.setColor(color);bg.setCornerRadius(dp(15));b.setBackground(bg);
+ }
+ LinearLayout row(){
+  LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER_VERTICAL);put(l,52);return l;
+ }
  void reset(String name,boolean inside){
   detail=inside;body.removeAllViews();scroll.scrollTo(0,0);
-  btn(inside?"بازگشت به سفرها":"بازگشت به ضبط",()->onBackPressed());
-  text(name,24).setTypeface(Typeface.DEFAULT_BOLD);
+  LinearLayout bar=row();
+  TextView title=new TextView(this);title.setText(name);title.setTextSize(22);title.setTypeface(Typeface.DEFAULT_BOLD);title.setTextColor(pine);title.setSingleLine();title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+  bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+  if(!inside){
+   Button reload=chip("↻",this::load);reload.setTextSize(23);reload.setContentDescription("تازه‌سازی");
+   bar.addView(reload,dp(48),dp(48));bar.addView(new View(this),dp(10),1);
+  }
+  Button back=chip(inside?"→":"×",this::onBackPressed);back.setTextSize(25);back.setContentDescription(inside?"بازگشت به سفرها":"بازگشت به ضبط");
+  bar.addView(back,dp(48),dp(48));
+ }
+ void listing(Collection<Trip> items,boolean allowed){
+  reset("سفرها",false);
+  LinearLayout tabs=row();tint(tabs,0xffedf2ee);tabs.setPadding(dp(4),dp(4),dp(4),dp(4));
+  String[] names={"همه","خصوصی","عمومی"};
+  for(int i=0;i<3;i++){
+   final int k=i;
+   Button b=chip(names[i],()->{filter=k;listing(items,allowed);});
+   b.setSelected(i==filter);tint(b,i==filter?Color.WHITE:0xffedf2ee);
+   if(i==filter)b.setTypeface(Typeface.DEFAULT_BOLD);
+   tabs.addView(b,new LinearLayout.LayoutParams(0,-1,1));
+  }
+  int visible=0;
+  for(Trip t:items){
+   boolean pub=t.data!=null&&t.visible;
+   if((filter==1&&pub)||(filter==2&&!pub))continue;
+   visible++;
+   LinearLayout entry=new LinearLayout(this);entry.setGravity(Gravity.CENTER_VERTICAL);
+   entry.setClickable(true);entry.setFocusable(true);entry.setOnClickListener(v->{if(!busy)view(t);});
+   entry.setPadding(dp(6),dp(9),dp(6),dp(9));put(entry,0);
+   LinearLayout labels=new LinearLayout(this);labels.setOrientation(LinearLayout.VERTICAL);
+   TextView name=new TextView(this);name.setText(t.name);name.setTextSize(17);name.setTextColor(pine);name.setTypeface(Typeface.DEFAULT_BOLD);
+   TextView meta=new TextView(this);meta.setTextSize(13);meta.setTextColor(0xff526962);
+   meta.setText(t.label()+(t.local!=null&&t.data!=null?" · روی گوشی هم هست":"")+(t.dirty?" · در صف":""));
+   labels.addView(name);labels.addView(meta);entry.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+   TextView arrow=new TextView(this);arrow.setText("‹");arrow.setTextSize(24);arrow.setTextColor(pine);entry.addView(arrow);
+   View line=new View(this);line.setBackgroundColor(0xffdde6df);put(line,1);
+  }
+  if(visible==0)text("سفری در این بخش نیست.",16);
+  if(!allowed)text("برای مدیریت سفرهای ابری در مینی‌اپ، از تنظیمات ← اتصال گوشی اندروید، مدیریت سفرها را فعال کن و فهرست را تازه کن.",14);
  }
  public void onCreate(Bundle b){
   super.onCreate(b);db=Store.get(this);scroll=new ScrollView(this);body=new LinearLayout(this);
   body.setOrientation(LinearLayout.VERTICAL);body.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-  body.setPadding(dp(17),dp(38),dp(17),dp(44));scroll.setBackgroundColor(0xfffaf7ef);scroll.addView(body);setContentView(scroll);load();
+  body.setPadding(dp(17),dp(18),dp(17),dp(44));scroll.setBackgroundColor(0xfffffefa);scroll.addView(body);setContentView(scroll);load();
  }
  public void onBackPressed(){if(busy)return;if(detail)load();else finish();}
  void fail(String message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
@@ -58,12 +106,12 @@ public final class Trips extends Activity {
   }finally{c.disconnect();}
  }
  void load(){
-  int version=++epoch;reset("سفرهای من",false);text("دریافت فهرست…",15);
+  int version=++epoch;reset("سفرها",false);text("دریافت فهرست…",15);
   Store.io.execute(()->{
    LinkedHashMap<String,Trip> items=new LinkedHashMap<>();boolean manager=false;
    try{
     JSONArray rows=null;
-    if(!db.token().isEmpty())rows=request(new JSONObject(),"list").optJSONArray("items");
+    if(!db.token().isEmpty())try{rows=request(new JSONObject(),"list").optJSONArray("items");}catch(IOException ignored){}
     manager=rows!=null;
     if(rows==null)rows=read("posts");
     for(int i=0;i<rows.length();i++){
@@ -82,11 +130,7 @@ public final class Trips extends Activity {
    boolean allowed=manager;
    runOnUiThread(()->{
     if(isFinishing()||version!=epoch)return;
-    reset("سفرهای من",false);
-    if(!allowed)text("برای مدیریت سفرهای ابری، در مینی‌اپ تلگرام ← اندروید ← فعال کردن مدیریت سفرها را بزن و فهرست را تازه کن. در حالت آفلاین فقط نسخهٔ گوشی در دسترس است.",14);
-    btn("تازه‌سازی",this::load);
-    if(items.isEmpty())text("سفری در دسترس نیست.",16);
-    for(Trip t:items.values())btn(t.name+"\n"+t.label()+(t.local!=null&&t.data!=null?" · روی گوشی هم هست":"")+(t.dirty?" · در صف":""),()->view(t));
+    listing(items.values(),allowed);
    });
   });
  }
@@ -124,8 +168,10 @@ public final class Trips extends Activity {
   if(t.local!=null&&Recorder.live!=null&&t.local.equals(Recorder.live.id))text("برای مدیریت این سفر، ضبط را تمام کن.",14);
   else if(t.dirty&&t.data!=null)text("ابتدا همگام‌سازی را کامل کن.",14);
   else{
-   if(t.manager)btn(t.visible?"تبدیل به خصوصی":"عمومی کردن سفر",()->confirm(t,t.visible?"private":"public"));
-   if(t.manager||t.local!=null)btn(t.manager?"حذف سفر از حساب و این گوشی":"حذف فقط از گوشی",()->confirm(t,"delete")).setTextColor(red);
+   if(t.manager||t.local!=null)btn("مدیریت سفر  ···",()->{
+    String[] choices=t.manager?new String[]{t.visible?"خصوصی کن":"عمومی کن","حذف سفر از حساب و این گوشی"}:new String[]{"حذف فقط از گوشی"};
+    new AlertDialog.Builder(this).setTitle(t.name).setItems(choices,(d,index)->confirm(t,index==choices.length-1?"delete":t.visible?"private":"public")).setNegativeButton("بازگشت",null).show();
+   });
   }
   int n=0;
   for(int i=0;i<rows.length();i++){
