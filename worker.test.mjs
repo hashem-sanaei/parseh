@@ -178,3 +178,12 @@ test("private cloud drafts roundtrip across chunks, protect conflicts and stay o
  assert.deepEqual(await (await call({action:"list"})).json(),[])
  sql.close()
 })
+test("only the owner can change default and personal Telegram menus",async()=>{
+ const run=async(id,text)=>(await worker.fetch(new Request("https://example.org/api/bot",{method:"POST",headers:{"X-Telegram-Bot-Api-Secret-Token":"test"},body:JSON.stringify({message:{from:{id},chat:{id,type:"private"},text}})}),{...env,HOOK_SECRET:"test"})).json()
+ const menu=await run(123,"/menu")
+ assert.equal(menu.method,"setChatMenuButton")
+ assert.equal(menu.chat_id,undefined)
+ assert.equal(menu.menu_button.web_app.url,"https://parseh-journal.pages.dev/?v=9")
+ assert.equal((await run(123,"/mymenu")).chat_id,123)
+ assert.equal((await run(456,"/menu")).method,"sendMessage")
+})

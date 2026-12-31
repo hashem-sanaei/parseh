@@ -118,13 +118,20 @@ export default {
         if(!env.HOOK_SECRET||req.headers.get("X-Telegram-Bot-Api-Secret-Token")!==env.HOOK_SECRET)return json({},403)
         const msg=(await req.json()).message
         if(msg?.chat?.type!=="private"||!msg.from?.id||msg.from.id!==msg.chat.id||msg.from.is_bot)return json({ok:true})
+        const web_app={url:"https://parseh-journal.pages.dev/?v=9"}
+        const command=msg.text?.trim().toLowerCase()
+        if(String(msg.from.id)===env.OWNER_ID&&["/menu","/mymenu"].includes(command)){
+          return json({method:"setChatMenuButton",
+            ...(command==="/mymenu"?{chat_id:msg.chat.id}:{}),
+            menu_button:{type:"web_app",text:"پرسه",web_app}})
+        }
         if(/^\/start(?:@\w+)?(?:\s|$)/.test(msg.text||"")&&!msg.from.is_bot){
           const result=await audience({type:"started",user:msg.from,time:msg.date})
           if(!result.ok)return json({},503)
         }
         return json({method:"sendMessage",chat_id:msg.chat.id,
           text:"سلام، به پرسه خوش اومدی 🌿\nاز روی نقشه با من هم‌قدم شو. با هر اسکرول، عکس‌ها و قصه‌های مسیر رو می‌بینی.\n\nبرای شروع روی «باز کردن پرسه» بزن.\n\nبا استارت یا ورود به مینی‌اپ، نام، شناسه، نام کاربری و زمان ورودت برای صاحب پرسه ثبت می‌شه.",
-          reply_markup:{inline_keyboard:[[{text:"باز کردن پرسه",web_app:{url:"https://parseh-journal.pages.dev/?v=9"}}]]}})
+          reply_markup:{inline_keyboard:[[{text:"باز کردن پرسه",web_app}]]}})
       }
       const auth=await verified(req.headers.get("X-Telegram-Init-Data"),env.BOT_ID)
       if(!auth)return json({owner:false},403)
