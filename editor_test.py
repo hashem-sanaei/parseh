@@ -59,6 +59,19 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
             click("#hint")
             click("#centerAdd")
             assert page.evaluate("stops.length===2")
+            page.locator('article[data-i="1"] [data-action="draw"]').click()
+            page.wait_for_timeout(350)
+            page.touchscreen.tap(133,365)
+            page.touchscreen.tap(238,462)
+            check("drawing.points.length===2")
+            click("#spotTab")
+            click("#centerAdd")
+            page.fill("#placeName","کافهٔ مسیر")
+            page.fill("#placeNotes","یادداشت آزمایشی")
+            click("#placeSave")
+            click("#finish")
+            check("stops[1].spots.length===1 && stops[1].path.length===2")
+
         if state["editable"]:
             page.locator('[data-name="title"]').first.fill("کافه")
             page.locator('article input[type=file]').first.set_input_files("docs/small.png")
@@ -75,6 +88,8 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
         click("#sendPoster")
         check("['send','jpeg'].every(key=>actions.some(a=>a.action===key && a.body.image.startsWith('data:image/jpeg;base64,')))")
         assert page.evaluate("actions.find(a=>a.action==='send').body.text.includes('?post=')")==state["visible"]
+        if case in ("new","local"):
+            check("actions.filter(a=>a.action==='save').at(-1).body.stops[1].spots[0].title==='کافهٔ مسیر'")
         if case in ("new","private"):
             click("#publishNow")
             check("actions.some(a=>a.action==='publish'&&a.body.height===1920&&a.body.draftRevision)")
