@@ -119,6 +119,7 @@ function save() {
   if (!owner) return; dirty=true;
   try {
     localStorage.setItem(key, JSON.stringify(stops));
+    try { localStorage.setItem("parseh:name:"+postId,postName) } catch {}
     if (failed) $("#notice").hidden = true;
     failed = false;
   } catch {
@@ -1014,7 +1015,15 @@ function commit(i) {
 }
 $("#edit").onclick = () => {
   if (!owner || drawing) return;
+  if(!editing&&!dirty&&localStorage.getItem(key)){
+    if(confirm("برای این پست پیش‌نویس داری. همان را باز کنی؟")){
+      $("#posts").value=key
+      if($("#posts").value===key)$("#posts").dispatchEvent(new Event("change"))
+    }
+    return
+  }
   editing = !editing;
+  if(!editing&&dirty)listLocalDrafts()
   render();
 };
 map.on("click", (e) => pickLocation(e.latlng));
@@ -1622,34 +1631,55 @@ async function start() {
     if(!postId){state.textContent="ارتباط با مسیرها قطع است";return}
     if (owner) {
       $("#people").hidden=$("#edit").hidden = $("#create").hidden = false;
-      const pendingDraft = localStorage.getItem("parseh:new");
-      if (pendingDraft) {
-        const draft = JSON.parse(pendingDraft);
-        if (
-          localStorage.getItem("parseh:draft:" + draft.id) &&
-          confirm("ادامهٔ پیش‌نویس پست تازه؟")
-        ) {
-          postId = draft.id;
-          postName = draft.name;
-          key = draftKey();
-          dirty=true;stops = parse(localStorage.getItem(key));
-          editing = true;
-          render(0);
-          return;
-        }
-      }
-      const saved = localStorage.getItem(key);
-      if (saved && confirm("پیش‌نویس روی این دستگاه باز شود؟")) {
-        dirty=true;stops = parse(saved);
-        editing = true;
-        render(0);
-      }
+      listLocalDrafts()
     }
   } catch {
     state.textContent="اتصال ناموفق؛ دوباره بارگذاری کن"
   }
 }
-$("#posts").onchange = (e) => (location.search = "?post=" + e.target.value);
+function listLocalDrafts(){
+  if(!owner)return
+  const select=$("#posts")
+  select.querySelector("optgroup")?.remove()
+  for(const opt of Array.from(select.options))if(opt.dataset.unsaved)opt.remove()
+  const group=document.createElement("optgroup")
+  group.label="پیش‌نویس‌های این دستگاه"
+  let latest={}
+  try {latest=JSON.parse(localStorage.getItem("parseh:new"))||{}}catch{}
+  for(const k of Object.keys(localStorage)){
+    if(!/^parseh:draft:(tehran|[a-f0-9-]{36})$/.test(k))continue
+    const id=k.slice("parseh:draft:".length)
+    try{
+      const items=parse(localStorage.getItem(k))
+      const title=localStorage.getItem("parseh:name:"+id)||(latest.id===id&&latest.name)||Array.from(select.options).find(o=>o.value===id)?.text||items[0].title
+      const opt=new Option("پیش‌نویس · "+title+" · "+fa(items.length)+" توقف",k)
+      opt.dataset.title=title
+      group.append(opt)
+    }catch{}
+  }
+  if(group.children.length){
+    select.append(group)
+    if(dirty&&group.querySelector("option[value='"+key+"']"))select.value=key
+    if(!dirty)notify(fa(group.children.length)+" پیش‌نویس در فهرست مسیرها موجود است.")
+  }
+}
+$("#posts").onchange = e=>{
+  const selected=e.target.value
+  if(!selected.startsWith("parseh:draft:")){
+    location.search="?post="+encodeURIComponent(selected)
+    return
+  }
+  if(!owner)return
+  try{
+    const items=parse(localStorage.getItem(selected))
+    key=selected
+    postId=key.slice("parseh:draft:".length)
+    postName=e.target.selectedOptions[0].dataset.title
+    dirty=editing=true
+    stops=items
+    render(0)
+  }catch{notify("باز کردن پیش‌نویس ممکن نشد.")}
+}
 $("#create").onclick = () => {
   if (!owner) return;
   const title = prompt("عنوان پست جدید");
@@ -1673,7 +1703,9 @@ $("#create").onclick = () => {
       photos: [],
     },
   ];
-  $("#posts").add(new Option(postName, postId));
+  const option=new Option(postName,postId)
+  option.dataset.unsaved="true"
+  $("#posts").insertBefore(option,$("#posts optgroup"));
   $("#posts").value = postId;
   editing = true;
   commit(0);

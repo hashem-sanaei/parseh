@@ -153,7 +153,13 @@ $("#publishNow").onclick=async()=>{
  try{localStorage.removeItem(key)}catch{}
  history.replaceState(null,"","?post="+postId)
  document.title=name+" | پرسه"
- $("#posts").selectedOptions[0].text=name
+ const select=$("#posts")
+ let option=Array.from(select.options).find(o=>o.value===postId)
+ if(!option){option=new Option(name,postId);select.insertBefore(option,select.firstChild)}
+ delete option.dataset.unsaved
+ option.text=name
+ select.value=postId
+ listLocalDrafts()
  render(index)
  publishing=draftMode=false
  $("#titleField").hidden=$("#publishNow").hidden=true
