@@ -5,6 +5,7 @@ function syncState(message){
   if(owner)document.querySelector("#accountState").textContent=message
 }
 async function draftRequest(data){
+  if(window.ParsehEditor)return ParsehEditor.draft(data)
   const r=await fetch(API+"/api/drafts",{
     method:"POST",headers:{...authHeaders(),"Content-Type":"application/json"},
     body:JSON.stringify(data),signal:AbortSignal.timeout(30000)
@@ -84,6 +85,7 @@ async function writeDraft(id){
         listLocalDrafts()
         notify("این مسیر جای دیگری تغییر کرده بود. ویرایش تو در نسخه‌ای جدا ذخیره می‌شود.",true)
         await flushDraft(copy.id)
+        if(window.ParsehEditor)await ParsehEditor.discardBackup(id,d.op)
         await refreshDrafts()
         return
       }
@@ -94,7 +96,7 @@ async function writeDraft(id){
     }
   }
   listLocalDrafts()
-  if(!pendingDrafts.size)syncState("ذخیره شد ☁")
+  if(!pendingDrafts.size)syncState(window.ParsehEditor?ParsehEditor.saved():"ذخیره شد ☁")
 }
 function finishDraft(id){
   remoteDrafts.delete(id)

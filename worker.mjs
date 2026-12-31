@@ -169,13 +169,6 @@ export default {
       return new Response(null, { status: 204, headers });
     if (req.method === "POST") {
 
-      if(path==="/api/trips"&&req.headers.has("Authorization")){
-        const token=req.headers.get("Authorization")
-        if(!/^Bearer [a-f0-9]{64}$/.test(token))return json({},403)
-        const check=await audience({type:"device",action:"manager",hash:await digest(token.slice(7))})
-        if(!check.ok)return json({},403)
-        return manage()
-      }
       if(path==="/api/phone-link"){
         if(Number(req.headers.get("content-length"))>256)return json({},413)
         const data=await req.json().catch(()=>null)
@@ -216,8 +209,16 @@ export default {
           reply_markup:{inline_keyboard:[[{text:"باز کردن پرسه",web_app}]]}})
       }
       const auth=await verified(req.headers.get("X-Telegram-Init-Data"),env.BOT_ID)
-      if(!auth)return json({owner:false},403)
-      const isOwner=String(auth.user.id)===env.OWNER_ID
+      let manager=false
+      if(!auth&&["/api/trips","/api/drafts","/api/publish"].includes(path)&&req.headers.has("Authorization")){
+        const token=req.headers.get("Authorization")
+        if(!/^Bearer [a-f0-9]{64}$/.test(token))return json({},403)
+        const check=await audience({type:"device",action:"manager",hash:await digest(token.slice(7))})
+        if(!check.ok)return json({},403)
+        manager=true
+      }
+      if(!auth&&!manager)return json({owner:false},403)
+      const isOwner=manager||String(auth.user.id)===env.OWNER_ID
       if(path==="/api/access"){
         if(env.AUDIENCE)await audience({type:"visited",...auth}).catch(()=>null)
         return json({owner:isOwner})
@@ -269,6 +270,10 @@ export default {
       )
         return json({}, 400);
       if(body.poster!==undefined&& (typeof body.poster!=="string"||body.poster.length>3500000||!/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/=]+$/.test(body.poster)||![1080,1350,1920].includes(body.height)||!Number.isInteger(body.cover)||body.cover<0))return json({},400)
+      if(manager){
+        const current=await audience({type:"draft",action:"get",id:body.id})
+        if(!current.ok||!body.draftRevision||(await current.json()).revision!==body.draftRevision)return json({},409)
+      }
       const content = JSON.stringify(body.stops);
       if (new TextEncoder().encode(content).length > 12000000)
         return json({}, 413);

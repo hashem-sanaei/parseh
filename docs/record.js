@@ -18,7 +18,7 @@ const settings=sheet("settingsSheet","تنظیمات",
  '<label>پیشنهاد ثبت نقطه پس از توقف<select id="rwait"><option value="120">۲ دقیقه</option><option value="300">۵ دقیقه</option><option value="600">۱۰ دقیقه</option></select></label>'+
  '<div id="ownerTools">'+UI.row("phoneOpen","smartphone","اتصال گوشی اندروید")+UI.row("people","users","مخاطبان ربات")+'</div>'+
  UI.row("download","download","دانلود پرسه برای اندروید","ضبط با صفحهٔ خاموش و ثبت موسیقی اسپاتیفای")+
- UI.row("reloadApp","refresh-cw","دریافت آخرین نسخه","پرسه ۱.۳")+
+ UI.row("reloadApp","refresh-cw","دریافت آخرین نسخه","پرسه ۱.۴")+
  '<p><small>برای ضبط در وب و تلگرام، پرسه را باز و صفحه را روشن نگه دار. قفل شدن صفحه ممکن است باعث وقفه شود.</small></p><small id="accountHint"></small>')
 const rename=sheet("renameSheet","نام مسیر",'<form><input id="rname" aria-label="نام مسیر" maxlength="65" required><button class="primary">ذخیره</button></form>')
 const info=sheet("detailsSheet","ضبط جاری",'<small id="rbackup" role="status"></small>'+UI.row("name","pencil","ویرایش نام مسیر")+UI.row("file","download","دانلود مسیر","فایل JSON")+'<div id="rmarks"></div><button id="rreset" class="danger">کنار گذاشتن ضبط محلی</button>')
@@ -421,7 +421,7 @@ for(const bar of [panel,readerBar]){
 }
 for(const b of settings.querySelectorAll("[data-option]"))b.onclick=()=>{
  const id=b.dataset.option
- if(id==="download"){location.href="./Parseh.apk?v=13";return}
+ if(id==="download"){location.href="./Parseh.apk?v=14";return}
  settings.close();el(id).click()
 }
 const callback=new URLSearchParams(location.search)

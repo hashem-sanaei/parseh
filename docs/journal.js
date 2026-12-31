@@ -2010,4 +2010,4 @@ $("#pathTab").onclick = () => {
   previewPath();
 };
 installDraftSelector();
-start();
+if(!window.ParsehEditor)start();

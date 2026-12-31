@@ -11,7 +11,8 @@ function drawCode(ctx,url,x,y){
  ctx.fillStyle="#103c36"
  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(code.isDark(r,c))ctx.fillRect(x+(c+4)*unit,y+(r+4)*unit,unit,unit)
 }
-async function makePoster(){
+async function makePoster(publicVersion=false){
+ const qr=!draftMode||publicVersion||publishing&&!window.ParsehEditor
  const generation=++renderNumber
  imageFile=null
  for(const b of [$("#savePoster"),$("#sendPoster"),$("#publishNow")])b.disabled=true
@@ -73,11 +74,11 @@ async function makePoster(){
  const count=stops.reduce((sum,s)=>sum+(s.spots?.length||0),0)
  textLine(fa(stops.length)+' توقف'+(count?'   •   '+fa(count)+' نقطهٔ دیدنی':''),1010,base+226,40,650,rust,940)
  g.fillStyle='#dfd8c9';g.fillRect(66,base+260,948,3)
- drawCode(g,postLink(),64,base+280)
+ if(qr)drawCode(g,postLink(),64,base+280)
  if(img)trace(308,base+315,206,140)
  textLine(stops[0].title,1010,base+345,40,750,ink,img?430:660)
  textLine('تا '+stops.at(-1).title,1010,base+401,35,500,ink,img?430:660)
- textLine('برای دیدن مسیر، کد را اسکن کن',1010,base+475,30,600,rust,540)
+ textLine(!qr?'خاطره‌ای از پرسه':'برای دیدن مسیر، کد را اسکن کن',1010,base+475,30,600,rust,540)
  const blob=await new Promise(resolve=>c.toBlob(resolve,'image/jpeg',.92))
  if(generation!==renderNumber)return
  if(!blob)throw Error()
@@ -141,18 +142,22 @@ $("#publishNow").onclick=async()=>{
  const name=heading.value.trim()
  if(!name)return statusText.textContent="عنوان پست را وارد کن."
  if(!confirm("این پست و پوستر برای همه منتشر شوند؟"))return
+ if(window.ParsehEditor&&!dirty)save()
  panel.inert=true;statusText.textContent="در حال انتشار…"
  try{
  await flushDraft(postId)
+ if(window.ParsehEditor)await makePoster(true)
  const poster=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(imageFile)})
- const res=await fetch(API+"/api/publish",{method:"POST",headers:{...authHeaders(),"Content-Type":"application/json"},body:JSON.stringify({id:postId,draftRevision:remoteDrafts.get(postId)?.revision,name,stops,poster,height:Number(size.value),cover:Number(cover.value)})})
- if(res.status===403)return statusText.textContent="برنامه را دوباره از تلگرام باز کن."
+ const body={id:postId,draftRevision:remoteDrafts.get(postId)?.revision,name,stops,poster,height:Number(size.value),cover:Number(cover.value)}
+ const res=window.ParsehEditor?await ParsehEditor.publish(body):await fetch(API+"/api/publish",{method:"POST",headers:{...authHeaders(),"Content-Type":"application/json"},body:JSON.stringify(body)})
+ if(res.status===409)return statusText.textContent="نسخهٔ سفر تغییر کرده است. دوباره از سفرها بازش کن."
+ if(res.status===403)return statusText.textContent=window.ParsehEditor?"مجوز مدیریت گوشی را بررسی کن.":"برنامه را دوباره از تلگرام باز کن."
  if(res.status===413)return statusText.textContent="حجم پست زیاد است. تعداد یا حجم عکس‌ها را کم کن."
  if(!res.ok||!(await res.json()).ok)throw Error()
  publicPost={id:postId,name,height:Number(size.value),cover:Number(cover.value)}
  postName=name;dirty=false;editing=false
  finishDraft(postId)
- history.replaceState(null,"","?post="+postId)
+ if(!window.ParsehEditor)history.replaceState(null,"","?post="+postId)
  document.title=name+" | پرسه"
  const select=$("#posts")
  let option=Array.from(select.options).find(o=>o.value===postId)
@@ -169,7 +174,7 @@ $("#publishNow").onclick=async()=>{
  $("#panelTitle").textContent="اشتراک‌گذاری"
  statusText.textContent=""
  }catch{statusText.textContent="انتشار انجام نشد. اتصال و اطلاعات پست را بررسی کن."}
- finally{panel.inert=false}
+ finally{panel.inert=false;if(window.ParsehEditor&&draftMode)refreshPoster()}
 }
 let people=[],filterKind="all",shown=[]
 function displayPeople(){
@@ -220,7 +225,7 @@ $("#csv").onclick=()=>{
    $("#phoneManage").textContent=result.manager?"قطع مدیریت سفرها":"فعال کردن مدیریت سفرها"
    $("#phoneManage").onclick=()=>{
     if(result.manager)device("disable")
-    else if(confirm("گوشی متصل اجازهٔ دیدن، عمومی کردن و حذف همهٔ سفرها را داشته باشد؟"))device("enable")
+    else if(confirm("گوشی متصل اجازهٔ ساخت، ویرایش، انتشار و حذف سفرها را داشته باشد؟"))device("enable")
    }
    field.value=result.code||""
    $("#phoneCopy").hidden=!result.code

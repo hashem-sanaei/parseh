@@ -11,6 +11,19 @@ try {
 New-Item -ItemType Directory classes,gen,assets | Out-Null
 Copy-Item "$src/assets/phone.js","$src/../docs/studio.js","$src/../docs/studio.css","$src/../docs/vendor/lucide.min.js","$src/../docs/vendor/lucide-license.txt","$src/assets/map.html","$src/../docs/streets.js","$src/../docs/vendor/leaflet.js","$src/../docs/vendor/leaflet.css","$src/../docs/vendor/leaflet-license.txt" assets
 Copy-Item "$src/../docs/vendor/vazirmatn-arabic-wght-normal.woff2" assets/font.woff2
+$docs=Join-Path $src '../docs'
+New-Item -ItemType Directory assets/editor | Out-Null
+Copy-Item "$docs/vendor","$docs/art" assets/editor -Recurse
+foreach ($item in 'style.css','interface.css','studio.css','studio.js','drafts.js','journal.js','share.js','trip.js','transit.js','streets.js'){
+ Copy-Item "$docs/$item" assets/editor
+}
+Copy-Item "$src/assets/editor.js","$src/assets/editor.css" assets/editor
+$html=[IO.File]::ReadAllText("$docs/index.html")
+$html=$html -replace '<script async src="https://telegram.org/[^"]+"></script>','<link rel="stylesheet" href="editor.css"><script src="editor.js"></script>'
+$html=$html -replace '<link rel="manifest"[^>]+><link rel="apple-touch-icon"[^>]+>',''
+$html=$html -replace '<script src="record.js[^"]+"></script>',''
+if($html.Contains('telegram.org/js') -or !$html.Contains('editor.js')){throw "Unexpected editor template"}
+[IO.File]::WriteAllText((Join-Path $work 'assets/editor/index.html'),$html,(New-Object Text.UTF8Encoding($false)))
 & "$bt\aapt2.exe" compile --dir "$src\res" -o res.zip
 & "$bt\aapt2.exe" link -A assets -o base.apk -I $jar --manifest "$src\AndroidManifest.xml" --java gen res.zip
 $files=(Get-ChildItem "$src\*.java","gen\dev\pages\parsehjournal\*.java").FullName

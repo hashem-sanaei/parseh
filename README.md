@@ -31,3 +31,11 @@ Deleting a stop between two others joins its incoming and outgoing tracks, prese
 The Android APK packages the same RTL recorder markup, icons and stylesheet as Telegram and the standalone web recorder. Rebuild the APK after changing `docs/studio.js` or `docs/studio.css`. The native host handles GPS, media session metadata, photos, pairing and sync. Pause suspends GPS and music and starts a fresh segment on resume.
 
 An authenticated owner enters the recorder from Telegram. Public post links open the reader. Use سفرها for manual creation and visibility controls, and تنظیمات for phone pairing and audience tools. The standalone entry point `/?record=1` stores recordings in that browser only. Keep the screen on during web recording and export important routes as JSON before clearing site data.
+
+## Android editor (1.4)
+
+Open سفرها and choose ساخت دستی مسیر. Select a starting point, then add stops, adjust the route, attach photos and open پوستر. Existing trips have separate editing and poster actions. When a public trip has a draft, editing opens that draft and the public poster still shows the published trip. Editing a raw phone recording without an editable cloud trip creates a separate copy.
+
+The bundled editor loads only packaged scripts. It communicates with the Activity through a WebMessagePort, keeping the device credential in native storage. The existing owner-enabled management grant now covers saving drafts and publishing a specific saved revision. Revoking management disables both. A device with upload-only pairing can create local manual trips and share JPEG images. Opening a local draft for editing with management enabled retries private cloud storage.
+
+Rebuild the signed APK after changing editor assets. Run `node --test worker.test.mjs`, `python editor_test.py` and `python recorder_test.py` from the repository root. The Python tests use Playwright with Chrome and mocked data. The editor test loads the actual packaged assets and checks the native messages for image export and sharing without launching an external app.

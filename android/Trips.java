@@ -27,6 +27,39 @@ public final class Trips extends Activity {
   b.setOnClickListener(v->{if(!busy)action.run();});put(b,0);return b;
  }
  int filter=0;
+ void makeTrip(boolean manager){
+  EditText title=new EditText(this);title.setHint("نام مسیر");title.setSingleLine();
+  title.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(65)});
+  new AlertDialog.Builder(this).setTitle("ساخت دستی مسیر").setView(title)
+   .setMessage(manager?"تا وقتی منتشر نکنی، سفر خصوصی می‌ماند.":"این مسیر خصوصی روی همین گوشی ذخیره می‌شود.")
+   .setPositiveButton("انتخاب روی نقشه",(d,k)->{
+    String name=title.getText().toString().trim();
+    try{Editor.launch(this,new JSONObject().put("id",Store.uuid()).put("name",name.isEmpty()?"مسیر تازه":name).put("fresh",true),manager,true);}
+    catch(Exception e){fail("ساخت سفر ممکن نشد.");}
+   }).setNegativeButton("لغو",null).show();
+ }
+ protected void onActivityResult(int req,int code,Intent result){
+  super.onActivityResult(req,code,result);if(req==72){filter=0;load();}
+ }
+ void studio(Trip t,JSONArray rows,boolean edit){
+  boolean copy=t.data==null&&!t.manual;
+  boolean draft=edit&&t.manager&&t.data!=null&&t.visible&&!t.data.optString("revision").isEmpty();
+  if(draft){
+   Store.io.execute(()->{
+    try{
+     JSONObject fresh=request(new JSONObject(t.data.toString()).put("draft",true),"view");
+     Editor.launch(this,fresh,true,true);
+    }catch(Exception e){runOnUiThread(()->fail("پیش‌نویس تغییر کرده یا در دسترس نیست. فهرست را تازه کن."));}
+   });return;
+  }
+  try{
+   JSONObject item=new JSONObject().put("id",copy?Store.uuid():t.id).put("name",t.name).put("stops",rows)
+    .put("visible",t.data!=null&&t.visible).put("posterOnly",!edit).put("copy",copy&&edit)
+    .put("revision",t.manual?t.base:t.data==null?"":t.data.optString("revision"));
+   if(t.manual&&t.manager&&edit)item.put("retry",true);
+   Editor.launch(this,item,t.manager,edit);
+  }catch(Exception e){fail("باز کردن سفر ممکن نشد.");}
+ }
  Button chip(String title,Runnable action){
   Button b=new Button(this);b.setText(title);b.setTextSize(15);b.setTextColor(pine);b.setMinWidth(0);b.setMinimumWidth(0);
   b.setPadding(dp(4),0,dp(4),0);b.setOnClickListener(v->{if(!busy)action.run();});tint(b,0xffeff4ee);return b;
@@ -51,6 +84,7 @@ public final class Trips extends Activity {
  }
  void listing(Collection<Trip> items,boolean allowed){
   reset("سفرها",false);
+  Button add=btn("＋  ساخت دستی مسیر",()->makeTrip(allowed));tint(add,pine);add.setTextColor(Color.WHITE);add.setMinHeight(dp(54));
   LinearLayout tabs=row();tint(tabs,0xffedf2ee);tabs.setPadding(dp(4),dp(4),dp(4),dp(4));
   String[] names={"همه","خصوصی","عمومی"};
   for(int i=0;i<3;i++){
@@ -87,11 +121,11 @@ public final class Trips extends Activity {
  public void onBackPressed(){if(busy)return;if(detail)load();else finish();}
  void fail(String message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
  static class Trip{
-  String id,name,local;JSONObject data;boolean visible,dirty,manager;
+  String id,name,local,base;JSONObject data;boolean visible,dirty,manager,manual;
   Trip(JSONObject d,boolean manager){
    data=d;this.manager=manager;id=d.optString("id");name=d.optString("name");visible=d.optBoolean("visible",true);
   }
-  String label(){return data==null?"روی گوشی":visible?"عمومی":"خصوصی";}
+  String label(){return manual?"پیش‌نویس روی گوشی":data==null?"روی گوشی":visible?"عمومی":"خصوصی";}
  }
  JSONObject request(JSONObject data,String action)throws Exception{
   JSONObject copy=new JSONObject(data.toString()).put("action",action);
@@ -107,6 +141,7 @@ public final class Trips extends Activity {
  }
  void load(){
   int version=++epoch;reset("سفرها",false);text("دریافت فهرست…",15);
+  if(db.token().isEmpty())btn("＋  ساخت دستی مسیر",()->makeTrip(false));
   Store.io.execute(()->{
    LinkedHashMap<String,Trip> items=new LinkedHashMap<>();boolean manager=false;
    try{
@@ -127,6 +162,14 @@ public final class Trips extends Activity {
      t.local=c.getString(0);t.dirty=c.getInt(3)==1;
     }
    }
+   File[] manualFiles=getDir("manual",0).listFiles((dir,name)->name.endsWith(".json"));
+   if(manualFiles!=null)for(File f:manualFiles)try{
+    String id=f.getName().substring(0,f.getName().length()-5);
+    JSONObject d=Editor.read(this,id);
+    Trip t=new Trip(d,manager);t.manual=true;t.data=null;t.visible=false;
+    t.base=d.isNull("base")?"":d.optString("base");
+    items.put("local:"+id,t);
+   }catch(Exception ignored){}
    boolean allowed=manager;
    runOnUiThread(()->{
     if(isFinishing()||version!=epoch)return;
@@ -139,7 +182,8 @@ public final class Trips extends Activity {
   Store.io.execute(()->{
    try{
     JSONArray rows;
-    if(t.data==null||t.dirty)rows=db.route(t.local);
+    if(t.manual)rows=Editor.read(this,t.id).getJSONArray("stops");
+    else if(t.data==null||t.dirty)rows=db.route(t.local);
     else if(t.manager)rows=request(t.data,"view").getJSONArray("stops");
     else rows=read("post?id="+t.id);
     boolean old=t.local!=null&&DatabaseUtils.longForQuery(db.getReadableDatabase(),"SELECT count(*) FROM events WHERE id=? AND note IS NULL",new String[]{t.local})>0;
@@ -162,12 +206,19 @@ public final class Trips extends Activity {
   reset(t.name,true);text(t.label()+" · "+rows.length()+" توقف",15);
   RouteMap map=new RouteMap(this);put(map,265);
   try{map.display(rows,old);}catch(Exception e){fail("نقشه در دسترس نیست");}
-  if(t.visible&&t.data!=null)btn("کپی لینک عمومی",()->{
-   getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("پرسه","https://parseh-journal.pages.dev/?post="+t.id));fail("لینک کپی شد");
-  });
   if(t.local!=null&&Recorder.live!=null&&t.local.equals(Recorder.live.id))text("برای مدیریت این سفر، ضبط را تمام کن.",14);
   else if(t.dirty&&t.data!=null)text("ابتدا همگام‌سازی را کامل کن.",14);
   else{
+   LinearLayout actions=row();
+   if(t.manager||t.manual||t.local!=null){
+    String label=t.data==null&&!t.manual?"ویرایش یک کپی":t.visible&&t.data!=null&&!t.data.optString("revision").isEmpty()?"ویرایش پیش‌نویس":"ویرایش سفر";
+    Button edit=chip(label,()->studio(t,rows,true));tint(edit,pine);edit.setTextColor(Color.WHITE);
+    actions.addView(edit,new LinearLayout.LayoutParams(0,-1,1));actions.addView(new View(this),dp(8),1);
+   }
+   actions.addView(chip("پوستر و اشتراک",()->studio(t,rows,false)),new LinearLayout.LayoutParams(0,-1,1));
+   if(t.manual){
+    btn("حذف پیش‌نویس گوشی",()->new AlertDialog.Builder(this).setMessage("نسخهٔ ذخیره‌شده روی این گوشی حذف شود؟").setNegativeButton("لغو",null).setPositiveButton("حذف",(d,i)->{Editor.file(this,t.id).delete();load();}).show()).setTextColor(red);
+   }else
    if(t.manager||t.local!=null)btn("مدیریت سفر  ···",()->{
     String[] choices=t.manager?new String[]{t.visible?"خصوصی کن":"عمومی کن","حذف سفر از حساب و این گوشی"}:new String[]{"حذف فقط از گوشی"};
     new AlertDialog.Builder(this).setTitle(t.name).setItems(choices,(d,index)->confirm(t,index==choices.length-1?"delete":t.visible?"private":"public")).setNegativeButton("بازگشت",null).show();

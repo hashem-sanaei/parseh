@@ -91,7 +91,7 @@ final class Store extends SQLiteOpenHelper {
    try(OutputStream os=c.getOutputStream()){os.write(data);}
    int code=c.getResponseCode();
    if(code!=200)return new JSONObject().put("error",code);
-   try(BufferedReader br=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))){return new JSONObject(br.readLine());}
+   try(BufferedReader br=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))){String line=br.readLine();return line.startsWith("[")?new JSONObject().put("items",new JSONArray(line)):new JSONObject(line);}
   }finally{c.disconnect();}
  }
  void pair(String code){

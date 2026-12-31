@@ -1,0 +1,22 @@
+body header .brand,body header #posts,#sendTelegram{display:none!important}
+body header{gap:6px;padding:8px 10px}
+#returnTrips{border:none;font-size:17px;background:#e4f0e9;color:var(--pine);flex:none}
+body header #editName{font-size:15px;display:block;cursor:pointer}
+body:not(.editing) header:after{content:"پرسه";color:var(--pine);font-size:20px;font-weight:bold;order:-1}
+body:not(.editing) #returnTrips{order:-2}
+body header #sharePost{margin-inline-start:auto}
+body.editing header #edit{font-size:0;gap:0;padding:0}
+body.editing header #edit svg{display:block}
+body header #publish{background:var(--pine);color:white;padding-inline:12px}
+#linkActions .sharePair{display:block}
+#linkActions button{min-height:46px;width:100%}
+.placing #journal,.placing #grip,.placing #hint,.placing #accountBar,.placing #mapTitle,.placing #layers,.placing nav,.placing #sharePost,.placing #follow{display:none!important}
+.placing main{display:flex}
+.placing #atlas{width:100%;height:100%;flex:1}
+.placing #firstPin{position:absolute;top:50%;left:50%;transform:translate(-50%,-100%);pointer-events:none;z-index:600;color:#9c341f;filter:drop-shadow(0 4px 3px #103c3630)}
+#firstPin svg.lucide{height:42px;width:42px;fill:#ffe6d5;display:block}
+#firstPoint{position:absolute;bottom:25px;right:15px;left:15px;border-radius:22px;box-shadow:0 5px 18px #163e3826;background:#fffefa;padding:17px;display:grid;gap:6px;z-index:602}
+#firstPoint b{font-size:19px}
+#firstPoint small{color:#46665c}
+#firstPoint button{margin-top:5px;min-height:50px;border-radius:16px}
+@media(max-height:480px){#firstPoint{right:4px;left:auto;padding:10px}#firstPoint small{display:none}}
